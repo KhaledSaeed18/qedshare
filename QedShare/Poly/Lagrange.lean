@@ -20,18 +20,25 @@ namespace Poly
 
 open GF256
 
-/-- The Lagrange weight of point `xi` at zero, given the *other* points:
-`Π_{xⱼ ∈ others} xⱼ / (xⱼ + xi)`. -/
-def weightAt (xi : GF256) (others : List GF256) : GF256 :=
-  others.foldr (fun xj acc => xj * inv (xj + xi) * acc) 1
+/-- Product of a list of field elements. -/
+def prodList (l : List GF256) : GF256 := l.foldr (· * ·) 1
 
-/-- The Lagrange weights at zero for the points `xs`: `wᵢ = weightAt xᵢ (xs without xᵢ)`. -/
+/-- Sum of a list of field elements. -/
+def sumList (l : List GF256) : GF256 := l.foldr (· + ·) 0
+
+/-- The Lagrange weight at zero of point number `i` among the points `xs`:
+`wᵢ = Π_{j ≠ i} xⱼ / (xⱼ + xᵢ)`. The test `j = i` is on public indices, not on secret data. -/
+def weight (xs : List GF256) (i : Nat) : GF256 :=
+  prodList ((List.range xs.length).map fun j =>
+    if j = i then 1 else xs.getD j 0 * inv (xs.getD j 0 + xs.getD i 0))
+
+/-- The Lagrange weights at zero for the points `xs`, one per point. -/
 def lagrangeWeights (xs : List GF256) : List GF256 :=
-  xs.mapIdx (fun i xi => weightAt xi (xs.eraseIdx i))
+  (List.range xs.length).map (weight xs)
 
 /-- Dot product `Σᵢ wᵢ · yᵢ` (extra entries in the longer list are ignored). -/
 def dot (ws ys : List GF256) : GF256 :=
-  (List.zipWith (· * ·) ws ys).foldr (· + ·) 0
+  sumList (List.zipWith (· * ·) ws ys)
 
 /-- The value at `0` of the polynomial through `(xᵢ, yᵢ)`, by Lagrange interpolation. -/
 def interpolateAtZero (xs ys : List GF256) : GF256 :=
