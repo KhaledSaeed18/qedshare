@@ -20,15 +20,15 @@ Step-by-step instructions: [`07-development.md`](07-development.md).
 - [x] `lake build --wfail` green; `lake exe qedshare --help` works (§3)
 - [x] CI: `.github/workflows/ci.yml` with `leanprover/lean-action`, `lake build`
 - [x] CI: fail on `sorry`, via `lake build --wfail` (every warning, including `sorry`, is an error)
-- [ ] CI badge in README; first green run on GitHub
+- [x] CI badge in README; first green run on GitHub
 
 ## Phase 1 — Field GF(2⁸)
 - [x] ADR: representation → `structure GF256 where val : UInt8` (ADR 0005)
-- [ ] `mulSpec` (textbook, readable) and `mul` (constant-time `xtime` + masks)
-- [ ] `inv` via `a²⁵⁴`
-- [ ] Spike: time `bv_decide` on `mul_assoc`; switch to the bilinearity fallback if it is slow
-- [ ] Prove `mul_eq_mulSpec`, field laws, `mul_inv`
-- [ ] Known-answer tests from AES references (FIPS 197); set up `lake test`
+- [x] `mulSpec` (textbook, readable) and `mul` (constant-time `xtime` + masks)
+- [x] `inv` via `a²⁵⁴`
+- [x] Spike: time `bv_decide` on `mul_assoc` → timed out; proved via bit decomposition instead
+- [x] Prove `mul_eq_mulSpec`, field laws, `mul_inv`
+- [x] Known-answer tests from AES references (FIPS 197); set up `lake test` (also in CI)
 
 ## Phase 2 — Polynomials
 - [ ] Horner `eval`; prove `eval_zero`, `horner_eq_sum`, `eval_add`, `eval_mul`, `eval_smul`
