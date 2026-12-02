@@ -71,7 +71,7 @@ qedshare combine share-1.txt share-3.txt share-5.txt > secret.txt
 ## Building (once scaffolded)
 
 ```sh
-curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh   # installs elan
+curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain none   # installs elan
 lake build
 lake exe qedshare --help
 ```
