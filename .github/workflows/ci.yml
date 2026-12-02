@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (lake build --wfail)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Installs elan + the pinned toolchain, then runs `lake build --wfail`.
+      # --wfail turns every warning into an error, including "declaration uses 'sorry'",
+      # so `main` can never contain a sorry.
+      - uses: leanprover/lean-action@v1
+        with:
+          build-args: "--wfail"
+          test: false
+          lint: false
+
+      - name: CLI smoke test
+        run: |
+          lake exe qedshare --help
+          lake exe qedshare --version
