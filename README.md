@@ -15,10 +15,20 @@ important guarantees checked by Lean's kernel as theorems, not just by tests.
 ## Why
 
 Shamir's Secret Sharing is simple math, but implementations break in small, dangerous ways:
-handing out the share at `x = 0` (which *is* the secret), accepting duplicate shares, mixing shares
-from different splits, or leaking secret bytes through timing in table-based field arithmetic.
+handing out the share at `x = 0` (which *is* the secret), forcing the top random coefficient to be
+nonzero, accepting duplicate shares, mixing shares from different splits, or leaking secret bytes
+through timing in table-based field arithmetic.
 
-This project's goal is a small, usable CLI where those failure modes are **proven impossible**.
+This project's goal is a small, usable CLI where the logical failure modes are **proven
+impossible**. Timing is handled with branch-free, table-free arithmetic: best effort, not proven.
+
+### How this differs from existing Lean work
+
+Shamir's scheme has already been formalized in Lean + Mathlib, as math about an abstract field
+(see [`docs/references.md`](docs/references.md)). `qedshare` is not another formalization of the
+math. It is a **verified implementation you can actually run**: byte-level GF(2⁸) arithmetic with
+a constant-time multiply proven equal to the textbook one, a concrete share format, and a CLI.
+The theorems are about the exact code that the executable runs.
 
 ## Planned guarantees
 
@@ -26,10 +36,11 @@ This project's goal is a small, usable CLI where those failure modes are **prove
 |---|-----------|--------|
 | 1 | GF(2⁸) arithmetic satisfies the field laws | ⏳ planned |
 | 2 | Constant-time multiply ≡ textbook multiply, for every input | ⏳ planned |
-| 3 | `split` never emits a share at `x = 0` | ⏳ planned |
-| 4 | Any `k` distinct shares from one split reconstruct the exact secret | ⏳ planned |
+| 3 | `split` never emits a share at `x = 0`, and all indices are distinct | ⏳ planned |
+| 4 | Any `k` or more distinct shares from one split reconstruct the exact secret | ⏳ planned |
 | 5 | Any `k − 1` shares are equally consistent with every possible secret (perfect secrecy) | ⏳ planned |
-| 6 | Share encoding round-trips (`decode ∘ encode = id`) | ⏳ planned |
+| 6 | Invalid parameters, duplicate shares, too few shares and `x = 0` are rejected | ⏳ planned |
+| 7 | Share encoding round-trips (`decode ∘ encode = id`) | ⏳ planned |
 
 Full list and proof strategy: [`docs/03-theorems.md`](docs/03-theorems.md).
 

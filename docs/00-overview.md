@@ -8,6 +8,12 @@ a password-manager master key, an SSH/GPG key, a wallet seed, a root credential.
 Copying it everywhere increases theft risk. Keeping one copy increases loss risk.
 Shamir's Secret Sharing solves both: split into `n` shares, any `k` rebuild, fewer than `k` reveal nothing.
 
+## What is new here
+
+Lean formalizations of Shamir's scheme already exist, but they are math about abstract fields
+(`references.md`). This project verifies an **executable tool**: byte-level GF(2⁸), a constant-time
+multiply, a share format and a CLI, with the theorems stated about the code that actually runs.
+
 ## Goals
 
 1. A **usable CLI**: `split` and `combine`, readable share text, clear errors.
