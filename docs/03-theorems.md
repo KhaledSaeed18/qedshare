@@ -20,7 +20,7 @@ own `mul_comm` and friends.
 | `mul_eq_mulSpec` | Constant-time multiply equals textbook multiply for all inputs | `bv_decide` (16 input bits) | core | ✅ |
 | `mul_comm`, `mul_one`, `mul_zero` | Basic multiplication laws | `bv_decide` on `mulSpec` | core | ✅ |
 | `mul_add`, `add_mul` | Distributivity (both sides) | `bv_decide` (multiplication is linear over XOR) | core | ✅ |
-| `mul_assoc` | Associativity | `bv_decide`; **fallback** below | core | ✅ |
+| `mul_assoc` | Associativity | bit decomposition + `bv_decide` (fallback below; direct `bv_decide` timed out) | core | ✅ |
 | `mul_inv` | `a ≠ 0 → a * inv a = 1` | `bv_decide` (8 input bits) | core | ✅ |
 
 **`mul_assoc` fallback.** `bv_decide` hands the goal to a SAT solver, and SAT solvers are weak on
@@ -28,6 +28,11 @@ XOR-heavy circuits. With 24 input bits, associativity might be slow. If it is, p
 linear in each argument (`mul_add`, `add_mul`, by `bv_decide`). Then associativity only has to be
 checked on basis bytes (`1, 2, 4, …, 128`): 8³ = 512 cases, done by `decide`. Measure this early
 in Phase 1.
+
+**Outcome (Phase 1):** direct `bv_decide` timed out at the default 10 s. The proof in
+`QedShare/Field/Laws.lean` splits only `a` into its 8 bits (`decomp`), uses linearity in the left
+argument (`mulByte_xor_left`), and proves associativity for a single-bit `a` with `bv_decide`
+(`assoc_bit`, about 1 minute). No case split over `b` or `c` is needed.
 
 ## Polynomials: `QedShare.Poly`
 
