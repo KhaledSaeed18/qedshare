@@ -80,6 +80,7 @@ nonzero leading coefficient. Such a `split` would not satisfy the theorem.
 | Name | Statement | Strategy | Where | Status |
 |------|-----------|----------|-------|--------|
 | `decode_encode` | `decode (encode s) = .ok s` | induction / `simp` | core | ⏳ |
+| `stripTag_withTag` | Checking the CRC-32 tag of a tagged secret succeeds and returns the secret | `simp` | core | ✅ |
 
 ## Risk ranking
 
