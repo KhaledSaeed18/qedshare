@@ -3,15 +3,24 @@
 Each phase ends with `lake build` green, zero `sorry`, and the docs updated.
 
 ## Phase 0 — Setup
+Step-by-step instructions: [`07-development.md`](07-development.md).
+
 - [x] Choose final project name → `qedshare` (ADR 0003)
-- [ ] Rename local folder `lean-shamir/` → `qedshare/`
 - [x] Choose license → Apache-2.0 (`LICENSE`)
 - [x] Decide on Mathlib → only in a separate `proofs/` package (ADR 0004)
-- [ ] Install `elan`; `lake init` with library `QedShare` + executable `qedshare`
+- [x] Decide GF(2⁸) representation → `GF256` wrapping `UInt8` (ADR 0005)
+- [x] `.gitignore` ready for a public repo; commits use the GitHub noreply email
+- [x] GitHub repo created: https://github.com/KhaledSaeed18/qedshare (public)
+- [ ] First push of `main` (planning docs)
+- [ ] Rename local folder `~/lean-shamir/` → `~/qedshare/`
+- [ ] Install `elan` (`07-development.md` §1)
 - [ ] Pin `lean-toolchain` to latest stable **that has a Mathlib tag** (`v4.36.0` as of 2026-12-03)
-- [ ] `.gitignore`, GitHub repo, first commit
-- [ ] CI: GitHub Actions with `leanprover/lean-action` running `lake build`
+- [ ] `lakefile.toml`: library `QedShare` + executable `qedshare`, no Mathlib (§2)
+- [ ] `QedShare.lean` + placeholder module; `Cli/Main.lean` with `--help` / `--version` (§2)
+- [ ] `lake build` green; `lake exe qedshare --help` works (§3)
+- [ ] CI: `.github/workflows/ci.yml` with `leanprover/lean-action`, `lake build`
 - [ ] CI: fail if the build log contains `declaration uses 'sorry'` (`lake build` only warns)
+- [ ] CI badge in README; first green run on GitHub
 
 ## Phase 1 — Field GF(2⁸)
 - [x] ADR: representation → `structure GF256 where val : UInt8` (ADR 0005)

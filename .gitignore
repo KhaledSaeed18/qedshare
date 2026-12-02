@@ -1,4 +1,23 @@
-/.lake/
+# Lake build output and downloaded dependencies (root and proofs/ packages)
+.lake/
+lake-packages/
 /build/
 *.olean
+*.ilean
+
+# CI scratch
+build.log
+
+# OS / editor
 .DS_Store
+.idea/
+*.swp
+*~
+
+# Local-only tool settings (keep shared project settings, ignore personal ones)
+.claude/settings.local.json
+
+# Never commit secrets or shares produced while testing the CLI
+*.secret
+*.share
+/scratch/

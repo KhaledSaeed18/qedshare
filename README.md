@@ -65,6 +65,7 @@ qedshare combine share-1.txt share-3.txt share-5.txt > secret.txt
 | [`docs/04-threat-model.md`](docs/04-threat-model.md) | Trusted base, assumptions, out-of-scope attacks |
 | [`docs/05-roadmap.md`](docs/05-roadmap.md) | Phased plan with checklists |
 | [`docs/06-share-format.md`](docs/06-share-format.md) | Draft on-disk/text share format |
+| [`docs/07-development.md`](docs/07-development.md) | Toolchain install, build commands, Phase 0 plan |
 | [`docs/decisions/`](docs/decisions/) | Architecture decision records |
 | [`docs/references.md`](docs/references.md) | Papers, specs, prior art |
 
@@ -75,6 +76,8 @@ curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolch
 lake build
 lake exe qedshare --help
 ```
+
+Details: [`docs/07-development.md`](docs/07-development.md).
 
 ## License
 

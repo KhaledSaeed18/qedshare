@@ -8,7 +8,7 @@ A formally verified Shamir's Secret Sharing CLI in **Lean 4**. Arithmetic is byt
 **GF(2⁸)** (AES polynomial `x⁸ + x⁴ + x³ + x + 1`, `0x11B`). Splitting = random polynomial with
 the secret at `x = 0`, evaluated with Horner's method. Reconstruction = Lagrange interpolation at
 `x = 0`. The point of the project is that the key properties are **theorems checked by Lean**, not
-just tests. The project is currently in the **planning phase** — read `docs/` before writing code.
+just tests. Planning is done; the project is in **Phase 0 (setup)** — read `docs/` before writing code.
 
 ## Read first
 
@@ -16,6 +16,8 @@ just tests. The project is currently in the **planning phase** — read `docs/` 
 2. `docs/02-architecture.md` — module layout and the pure-core / IO-shell rule.
 3. `docs/03-theorems.md` — the theorem list; keep it in sync with the code.
 4. `docs/04-threat-model.md` — what we do and do not claim.
+5. `docs/07-development.md` — toolchain install and the Phase 0 scaffolding plan.
+6. `docs/decisions/` — accepted ADRs (name, Mathlib, GF256 representation, …). Don't re-decide them.
 
 ## Commands
 
