@@ -8,7 +8,7 @@ A formally verified Shamir's Secret Sharing CLI in **Lean 4**. Arithmetic is byt
 **GF(2⁸)** (AES polynomial `x⁸ + x⁴ + x³ + x + 1`, `0x11B`). Splitting = random polynomial with
 the secret at `x = 0`, evaluated with Horner's method. Reconstruction = Lagrange interpolation at
 `x = 0`. The point of the project is that the key properties are **theorems checked by Lean**, not
-just tests. Planning is done; the project is in **Phase 0 (setup)** — read `docs/` before writing code.
+just tests. The current phase is tracked in `docs/05-roadmap.md` — read `docs/` before writing code.
 
 ## Read first
 
