@@ -1,51 +1,64 @@
 # Roadmap
 
-Each phase ends with `lake build` green and docs updated.
+Each phase ends with `lake build` green, zero `sorry`, and the docs updated.
 
 ## Phase 0 — Setup
 - [x] Choose final project name → `qedshare` (ADR 0003)
 - [ ] Rename local folder `lean-shamir/` → `qedshare/`
 - [x] Choose license → Apache-2.0 (`LICENSE`)
+- [x] Decide on Mathlib → only in a separate `proofs/` package (ADR 0004)
 - [ ] Install `elan`; `lake init` with library `QedShare` + executable `qedshare`
-- [ ] Pin `lean-toolchain` to latest stable
+- [ ] Pin `lean-toolchain` to latest stable **that has a Mathlib tag** (`v4.36.0` as of 2026-12-03)
 - [ ] `.gitignore`, GitHub repo, first commit
-- [ ] CI: GitHub Actions running `lake build` (and later `lake test`)
+- [ ] CI: GitHub Actions with `leanprover/lean-action` running `lake build`
+- [ ] CI: fail if the build log contains `declaration uses 'sorry'` (`lake build` only warns)
 
 ## Phase 1 — Field GF(2⁸)
-- [ ] ADR: `UInt8` vs `BitVec 8`
+- [x] ADR: representation → `structure GF256 where val : UInt8` (ADR 0005)
 - [ ] `mulSpec` (textbook, readable) and `mul` (constant-time `xtime` + masks)
 - [ ] `inv` via `a²⁵⁴`
+- [ ] Spike: time `bv_decide` on `mul_assoc`; switch to the bilinearity fallback if it is slow
 - [ ] Prove `mul_eq_mulSpec`, field laws, `mul_inv`
-- [ ] Known-answer tests from AES references
+- [ ] Known-answer tests from AES references (FIPS 197); set up `lake test`
 
 ## Phase 2 — Polynomials
-- [ ] Horner `eval`, prove `eval_zero`, `horner_eq_sum`
+- [ ] Horner `eval`; prove `eval_zero`, `horner_eq_sum`, `eval_add`, `eval_mul`, `eval_smul`
+- [ ] Vanishing polynomial `g`; prove `eval_vanishing`
 - [ ] Lagrange `interpolateAtZero` (executable)
 - [ ] Round-trip tests (no proof yet)
+- [ ] Spike: create the `proofs/` package, add a `Field GF256` instance, and state
+      `interpolate_correct` against Mathlib `Lagrange` (it may stay `sorry` on a branch). This
+      lowers the biggest risk early.
 
 ## Phase 3 — Shamir core + Encoding
-- [ ] `Params` with validated bounds
-- [ ] `split` (randomness as argument), `combine`
-- [ ] Share text format (see `06-share-format.md`), checksum, set id
-- [ ] Prove `split_no_zero_index`, `split_distinct_indices`, `decode_encode`
+- [ ] `Params` + `Params.mk?`; prove `Params.mk?_isSome_iff`
+- [ ] `split` (randomness as argument), `combine k shares`
+- [ ] Prove `split_length`, `split_no_zero_index`, `split_distinct_indices`
+- [ ] Prove `combine_rejects_duplicates`, `combine_rejects_too_few`, `combine_rejects_zero_index`
+- [ ] Prove `perfect_secrecy` (core, no Mathlib)
+- [ ] Share text format (see `06-share-format.md`): CRC-32 per share, CRC-32 secret tag, set id
+- [ ] Prove `decode_encode`
 
 ## Phase 4 — CLI (first usable release)
 - [ ] `split --threshold k --shares n`, `combine <files…>`
-- [ ] OS randomness (`IO.getRandomBytes`), stdin/stdout, clear errors
+- [ ] Secret is read from stdin or a file only, never from argv
+- [ ] OS randomness (`IO.getRandomBytes`): check which OS source the Lean runtime uses on macOS and
+      Linux, and record it in `04-threat-model.md`
+- [ ] Clear error messages that never include secret bytes
 - [ ] Negative tests
-- [ ] Tag `v0.1.0` (correctness proofs may still be partial — README must say so)
+- [ ] Tag `v0.1.0` (correctness proofs may still be partial; the README must say so)
 
-## Phase 5 — Headline proofs
-- [ ] ADR: add Mathlib or not
+## Phase 5 — Headline proofs (`proofs/` package)
 - [ ] `interpolate_correct` → `combine_split`
-- [ ] `perfect_secrecy`
-- [ ] `Proofs/Axioms.lean` audit
+- [ ] `perfect_secrecy_card`
+- [ ] `proofs/QedShareProofs/Axioms.lean` audit
+- [ ] CI: second job that builds `proofs/` (`lake exe cache get && lake build`) and runs the axiom audit
 - [ ] Tag `v0.2.0`
 
 ## Phase 6 — Polish & publish
 - [ ] README "what is proven" table matches reality
 - [ ] doc-gen4 API docs on GitHub Pages
-- [ ] Reservoir listing
+- [ ] Reservoir listing (check its current inclusion requirements)
 - [ ] Blog post / write-up (also usable for CENG625)
 
 ## Later (v2 ideas)
