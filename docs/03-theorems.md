@@ -54,7 +54,7 @@ argument (`mulByte_xor_left`), and proves associativity for a single-bit `a` wit
 | `split_distinct_indices` | All share indices from one split are distinct | by construction | core | ✅ |
 | `combine_split` | For any secret, any randomness, any `m ≥ k` distinct shares of one split: `combine k shares = .ok secret` | from `interpolate_correct` | proofs/ | ✅ |
 | `perfect_secrecy` | For any set `T` of at most `k − 1` share indices and any two secrets `s`, `s'` of the same length, there is a **bijection** `σ` on the randomness with: shares on `T` of `split s r` = shares on `T` of `split s' (σ r)` | explicit shift, see below | core | ✅ |
-| `perfect_secrecy_card` | Hence, for any observed values on `T`, exactly as many random choices produce them from `s` as from `s'`: the shares are equally likely for every secret | `Fintype.card_congr` | proofs/ | ✅ |
+| `perfect_secrecy_card` | Hence, for any observed values on `T`, exactly as many random choices produce them from `s` as from `s'`: the shares are equally likely for every secret | `Set.ncard_congr` with `σ` | proofs/ | ✅ |
 | `validRand_finite` | For fixed `k` and secret length there are finitely many valid random choices, so the counts in `perfect_secrecy_card` are real (finite) numbers | image of `Fin len → Fin (k−1) → GF256` | proofs/ | ✅ |
 | `combine_rejects_duplicates` | `combine` returns an error on duplicate `x` | by construction | core | ✅ |
 | `combine_rejects_too_few` | `combine k shares` returns an error when there are fewer than `k` shares | by construction | core | ✅ |
@@ -70,8 +70,9 @@ polynomial with `f(0) = s`. Take `g(x) = Πₜ∈T (1 + x·t⁻¹)` (in GF(2⁸)
 - The map undoes itself (adding the same thing twice cancels in characteristic 2), so it is a
   bijection.
 
-Doing this for every byte gives `σ`. Counting (`perfect_secrecy_card`) needs `Fintype`, which is in
-Mathlib, so only that corollary lives in `proofs/`.
+Doing this for every byte gives `σ`. Counting (`perfect_secrecy_card`) uses Mathlib's `Set.ncard`
+and finiteness, so only that corollary lives in `proofs/`. `validRand_finite` shows the counted sets
+are finite, so the equal counts are real numbers (an infinite set would have `ncard = 0`).
 
 The theorem quantifies over **all** randomness, so it also rules out the classic bug of forcing a
 nonzero leading coefficient. Such a `split` would not satisfy the theorem.
@@ -86,7 +87,9 @@ nonzero leading coefficient. Such a `split` would not satisfy the theorem.
 ## Risk ranking
 
 1. `interpolate_correct`: highest. It needs a `Field GF256` instance and a bridge between list
-   polynomials and Mathlib's `Polynomial`. Do a spike early, before Phase 5.
+   polynomials and Mathlib's `Polynomial`. **Done:** `proofs/QedShareProofs/Field.lean`,
+   `PolyBridge.lean`, `Interpolate.lean`; the executable weights were rewritten to be indexed
+   (`weight xs i`) so they match `Lagrange.basis` term by term.
 2. `mul_assoc` via `bv_decide`: medium. It might be slow; the fallback is above.
 3. `perfect_secrecy`: medium-low. The construction is explicit, and the work is mostly in the
    bookkeeping across bytes.
@@ -96,10 +99,15 @@ nonzero leading coefficient. Such a `split` would not satisfy the theorem.
 
 - Lean kernel and compiler, C toolchain.
 - OS random number generator (`/dev/urandom` via `IO.getRandomBytes`; see `04-threat-model.md`).
-- `Lean.ofReduceBool` axiom (used by `bv_decide`).
+- One auxiliary axiom per `bv_decide` call, named `<theorem>._native.bv_decide.ax_…`. `bv_decide`
+  gets an LRAT certificate from a SAT solver and checks it with compiled code; the axiom records
+  that the compiled checker accepted it. So we trust the Lean compiler on that checker, not the
+  SAT solver. (Older Lean versions used the single axiom `Lean.ofReduceBool` for this.)
 - Standard axioms `propext`, `Classical.choice`, `Quot.sound` (used by Mathlib and most Lean proofs).
 - Mathlib's definitions of `Polynomial` and `Lagrange` (we trust that they mean what they say).
 - Timing behaviour of compiled code (we avoid branches/tables; we do not *prove* constant time).
 
-Audit: `proofs/QedShareProofs/Axioms.lean` runs `#print axioms` on every headline theorem, and CI
-runs it.
+Audit: `proofs/QedShareProofs/Axioms.lean` runs `#audit_axioms` (a checked `#print axioms`) on
+every headline theorem. It prints each theorem's axioms and **fails the build** if any is outside
+the list above: `sorryAx`, a `native_decide` axiom, or a user `axiom`. CI builds it in the
+`proofs` job.
