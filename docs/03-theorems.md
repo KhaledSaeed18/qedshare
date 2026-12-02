@@ -18,9 +18,9 @@ own `mul_comm` and friends.
 |------|---------------------------|----------|-------|--------|
 | `add_comm`, `add_assoc`, `add_zero`, `add_self` | Addition is XOR: commutative, associative, `a + 0 = a`, `a + a = 0` | `bv_decide` | core | ✅ |
 | `mul_eq_mulSpec` | Constant-time multiply equals textbook multiply for all inputs | `bv_decide` (16 input bits) | core | ✅ |
-| `mul_comm`, `mul_one`, `mul_zero` | Basic multiplication laws | `bv_decide` on `mulSpec` | core | ⏳ |
-| `mul_add`, `add_mul` | Distributivity (both sides) | `bv_decide` (multiplication is linear over XOR) | core | ⏳ |
-| `mul_assoc` | Associativity | `bv_decide`; **fallback** below | core | ⏳ |
+| `mul_comm`, `mul_one`, `mul_zero` | Basic multiplication laws | `bv_decide` on `mulSpec` | core | ✅ |
+| `mul_add`, `add_mul` | Distributivity (both sides) | `bv_decide` (multiplication is linear over XOR) | core | ✅ |
+| `mul_assoc` | Associativity | `bv_decide`; **fallback** below | core | ✅ |
 | `mul_inv` | `a ≠ 0 → a * inv a = 1` | `decide` over 255 cases | core | ⏳ |
 
 **`mul_assoc` fallback.** `bv_decide` hands the goal to a SAT solver, and SAT solvers are weak on
