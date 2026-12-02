@@ -50,9 +50,10 @@ own commit and updates both files.
 - Every theorem listed in `docs/03-theorems.md` must exist in code with the same name, and its
   status column must be updated in the same commit that proves it.
 - `bv_decide` and `decide` are the preferred tools for GF(2⁸) facts (finite, 256 elements).
-- `bv_decide` relies on the `Lean.ofReduceBool` axiom. That is acceptable, but every headline
-  theorem must be listed in `proofs/QedShareProofs/Axioms.lean` with a `#print axioms` check so the
-  trusted base stays visible.
+- `bv_decide` adds one auxiliary axiom per call (`<thm>._native.bv_decide.ax_…`: "the compiled
+  LRAT checker accepted the certificate"). That is acceptable, but every headline theorem must be
+  listed in `proofs/QedShareProofs/Axioms.lean` with an `#audit_axioms` line, which prints its
+  axioms and fails the build on anything outside the trusted base (`docs/03-theorems.md`).
 - Avoid `native_decide` unless discussed — prefer `decide` or `bv_decide`.
 - **Mathlib lives only in `proofs/`** (ADR 0004). The root package (`QedShare/`, `Cli/`, `Tests/`)
   must never `require` or `import` Mathlib. Write a proof in the root package when you can do it
