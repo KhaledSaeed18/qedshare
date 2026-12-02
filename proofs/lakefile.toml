@@ -1,0 +1,20 @@
+# Separate package for proofs that need Mathlib (ADR 0004).
+# The root package `qedshare` never depends on Mathlib; this package depends on both.
+name = "qedshareProofs"
+version = "0.1.0"
+defaultTargets = ["QedShareProofs"]
+
+[[require]]
+name = "qedshare"
+path = ".."
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.36.0"
+
+[[lean_lib]]
+name = "QedShareProofs"
+# Mathlib is built for the module system; our files are ordinary (non-module) Lean files.
+# This silences the "consider adding `module`" warning, which would fail `--wfail` builds.
+allowNonModules = true
