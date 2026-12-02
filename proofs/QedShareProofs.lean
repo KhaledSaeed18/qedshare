@@ -1,5 +1,6 @@
 import QedShareProofs.Field
 import QedShareProofs.PolyBridge
+import QedShareProofs.Interpolate
 
 /-!
 # QedShareProofs
