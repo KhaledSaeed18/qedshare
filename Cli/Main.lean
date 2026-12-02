@@ -1,34 +1,103 @@
 import QedShare
+import Cli.Args
+import Cli.Pipeline
 
 /-!
 # Command-line entry point
 
-Phase 0 stub: only `--help` and `--version` work. `split` and `combine` arrive in Phase 4.
+The IO shell: read the secret or the shares, fetch OS randomness for `split`, and write output.
+All the logic lives in the pure `Cli.Pipeline` and the verified core.
 -/
 
-open QedShare
+open QedShare QedShare.Cli
 
 /-- Usage text printed by `qedshare --help`. -/
 def usage : String :=
   "qedshare — formally verified Shamir's Secret Sharing (GF(2⁸))
 
 USAGE:
-  qedshare split --threshold <k> --shares <n> < secret     (not implemented yet)
-  qedshare combine <share-file>...                         (not implemented yet)
+  qedshare split --threshold <k> --shares <n> [--in <file>] [--out-dir <dir>]
+      Read the secret from stdin (or --in <file>) and print n shares, one per line.
+      With --out-dir, write share-<i>.txt files (owner read/write only) instead.
+      Any k shares rebuild the secret; k − 1 shares reveal nothing about it.
+      Limits: 2 ≤ k ≤ n ≤ 255.
+
+  qedshare combine [<share-file>...]
+      Rebuild the secret from shares (from the files, or one per line on stdin) and
+      write it to stdout.
+
   qedshare --help | -h
   qedshare --version | -V
 
-Status: early development. Do not use for real secrets."
+Status: early development. Do not use for real secrets yet."
 
-/-- Entry point of the `qedshare` command-line tool. Returns the process exit code. -/
+/-- Read all of stdin as bytes. -/
+partial def readStdinBytes : IO ByteArray := do
+  let stdin ← IO.getStdin
+  let rec loop (acc : ByteArray) : IO ByteArray := do
+    let chunk ← stdin.read 65536
+    if chunk.isEmpty then return acc else loop (acc ++ chunk)
+  loop .empty
+
+/-- Run `split`. -/
+def runSplit (k n : Nat) (input : Option String) (outDir : Option String) : IO Unit := do
+  let secret ← match input with
+    | some path => IO.FS.readBinFile path
+    | none => readStdinBytes
+  let random ← IO.getRandomBytes (randomBytesNeeded k secret.size).toUSize
+  let setIdBytes ← IO.getRandomBytes 4
+  match makeShares k n secret.toList random.toList setIdBytes.toList with
+  | .error msg => throw (IO.userError msg)
+  | .ok shares =>
+    match outDir with
+    | none => for s in shares do IO.println s
+    | some dir =>
+      IO.FS.createDirAll dir
+      let files := shares.zipIdx.map fun (s, i) => (System.FilePath.mk dir / s!"share-{i + 1}.txt", s)
+      -- Check every path first, so we never leave a partial set of shares behind.
+      for (path, _) in files do
+        if ← path.pathExists then
+          throw (IO.userError s!"{path} already exists; refusing to overwrite")
+      for (path, s) in files do
+        IO.FS.writeFile path (s ++ "\n")
+        IO.setAccessRights path { user := { read := true, write := true } }
+      IO.eprintln s!"wrote {shares.length} shares to {dir}"
+
+/-- Run `combine`. -/
+def runCombine (files : List String) : IO Unit := do
+  let inputs ← if files.isEmpty then do
+      let text := String.fromUTF8! (← readStdinBytes)
+      let lines := (text.splitOn "\n").zipIdx.filter (fun (l, _) => !(trimWs l).isEmpty)
+      pure (lines.map fun (l, i) => (s!"stdin line {i + 1}", l))
+    else
+      files.mapM fun f => do return (f, ← IO.FS.readFile (System.FilePath.mk f))
+  match recoverSecret inputs with
+  | .error msg => throw (IO.userError msg)
+  | .ok secret =>
+    let out ← IO.getStdout
+    out.write (ByteArray.mk secret.toArray)
+    out.flush
+
+/-- Entry point of the `qedshare` command-line tool. Returns the process exit code:
+`0` success, `1` runtime error, `2` bad usage. -/
 def main (args : List String) : IO UInt32 := do
-  match args with
-  | ["--help"] | ["-h"] =>
+  match parseArgs args with
+  | .error msg =>
+    IO.eprintln s!"qedshare: {msg}\n\n{usage}"
+    return 2
+  | .ok .help =>
     IO.println usage
     return 0
-  | ["--version"] | ["-V"] =>
+  | .ok .version =>
     IO.println s!"qedshare {version}"
     return 0
-  | _ =>
-    IO.eprintln usage
-    return 1
+  | .ok cmd =>
+    try
+      match cmd with
+      | .split k n input outDir => runSplit k n input outDir
+      | .combine files => runCombine files
+      | _ => pure ()
+      return 0
+    catch e =>
+      IO.eprintln s!"qedshare: error: {e}"
+      return 1

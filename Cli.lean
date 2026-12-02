@@ -1,3 +1,5 @@
+import Cli.Args
+import Cli.Pipeline
 import Cli.Main
 
 /-!
