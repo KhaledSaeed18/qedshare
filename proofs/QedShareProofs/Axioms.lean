@@ -1,0 +1,76 @@
+import QedShareProofs.Field
+import QedShareProofs.PolyBridge
+import QedShareProofs.Interpolate
+import QedShareProofs.CombineSplit
+import QedShareProofs.SecrecyCard
+
+/-!
+# Axiom audit
+
+Every headline theorem is checked here. `#audit_axioms n` collects the axioms that `n` depends
+on (like `#print axioms n`), prints them, and **fails the build** if any of them is outside the
+trusted base:
+
+* `propext`, `Classical.choice`, `Quot.sound`: Lean's three standard axioms (Mathlib uses them
+  everywhere).
+* `<theorem>._native.bv_decide.ax_…`: one per `bv_decide` call. `bv_decide` asks a SAT solver for
+  an LRAT certificate, then checks that certificate with compiled code; this axiom records "the
+  compiled checker accepted it". Trusting it means trusting the Lean compiler on the checker, not
+  the SAT solver. (Older Lean versions used the single axiom `Lean.ofReduceBool` for this.)
+
+Anything else fails the build: `sorryAx` (an unfinished proof), a `native_decide` axiom (not
+allowed without discussion, see `CLAUDE.md`), or a stray user `axiom`.
+-/
+
+open Lean Elab Command
+
+/-- Is `a` one of the per-call axioms that `bv_decide` adds for its compiled certificate check? -/
+def isBvDecideAxiom (a : Name) : Bool :=
+  let cs := a.components.map toString
+  cs.contains "_native" && cs.contains "bv_decide"
+
+/-- Print the axioms of a theorem and fail if any is outside the trusted base. -/
+elab "#audit_axioms " id:ident : command => do
+  let n ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
+  let axs ← liftCoreM <| collectAxioms n
+  let std := [``propext, ``Classical.choice, ``Quot.sound]
+  let bad := axs.filter fun a => !(std.contains a || isBvDecideAxiom a)
+  unless bad.isEmpty do
+    throwError m!"{n} depends on axioms outside the trusted base: {bad.toList}"
+  let nBv := (axs.filter isBvDecideAxiom).size
+  let stdUsed := axs.filter std.contains
+  logInfo m!"{n}: {stdUsed.toList} + {nBv} bv_decide certificate check(s)"
+
+/-! ## Field (core) -/
+
+#audit_axioms QedShare.GF256.mul_eq_mulSpec
+#audit_axioms QedShare.GF256.mul_comm
+#audit_axioms QedShare.GF256.mul_assoc
+#audit_axioms QedShare.GF256.mul_add
+#audit_axioms QedShare.GF256.mul_inv
+
+/-! ## Polynomials -/
+
+#audit_axioms QedShare.Poly.horner_eq_sum
+#audit_axioms QedShare.Poly.eval_vanishing
+#audit_axioms QedShare.Poly.interpolate_correct
+
+/-! ## Shamir -/
+
+#audit_axioms QedShare.Shamir.Params.mk?_isSome_iff
+#audit_axioms QedShare.Shamir.split_length
+#audit_axioms QedShare.Shamir.split_no_zero_index
+#audit_axioms QedShare.Shamir.split_distinct_indices
+#audit_axioms QedShare.Shamir.combine_rejects_too_few
+#audit_axioms QedShare.Shamir.combine_rejects_zero_index
+#audit_axioms QedShare.Shamir.combine_rejects_duplicates
+#audit_axioms QedShare.Shamir.combine_split
+#audit_axioms QedShare.Shamir.perfect_secrecy
+#audit_axioms QedShare.Shamir.perfect_secrecy_card
+#audit_axioms QedShare.Shamir.validRand_finite
+
+/-! ## Encoding (core) -/
+
+#audit_axioms QedShare.Hex.decode_encode
+#audit_axioms QedShare.Encoding.decode_encode
+#audit_axioms QedShare.Encoding.stripTag_withTag

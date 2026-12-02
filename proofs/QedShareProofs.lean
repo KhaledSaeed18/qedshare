@@ -3,6 +3,7 @@ import QedShareProofs.PolyBridge
 import QedShareProofs.Interpolate
 import QedShareProofs.CombineSplit
 import QedShareProofs.SecrecyCard
+import QedShareProofs.Axioms
 
 /-!
 # QedShareProofs
