@@ -1,4 +1,5 @@
 import QedShareProofs.Field
+import QedShareProofs.PolyBridge
 
 /-!
 # QedShareProofs
