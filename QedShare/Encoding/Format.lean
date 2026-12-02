@@ -36,7 +36,7 @@ structure ShareRecord where
   k : UInt8
   /-- The share itself. -/
   share : Share
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Inhabited
 
 /-- Why a share string could not be decoded. -/
 inductive DecodeError where
