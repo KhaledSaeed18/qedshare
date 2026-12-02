@@ -16,7 +16,7 @@ Field  →  Poly  →  Shamir  →  Encoding  →  Cli          root package `qe
 | `Shamir` | `Params` (validated `k`, `n`), `split`, `combine`, `perfect_secrecy` |
 | `Encoding` | Share ⇄ text (version, set id, threshold, index, payload, checksum) |
 | `Cli` | Argument parsing, file/stdin IO, OS randomness, error messages |
-| `proofs/` | `Field GF256` instance, bridge to Mathlib `Polynomial`, `interpolate_correct`, `combine_split`, axiom audit |
+| `proofs/` | `Field GF256` instance, bridge to Mathlib `Polynomial`, `interpolate_correct`, `combine_split`, `perfect_secrecy_card`, axiom audit |
 
 **Rule:** randomness is an *input* to `split` (one list of random coefficients per secret byte),
 never produced inside the core. This keeps `split` pure and lets theorems quantify over *all*
@@ -49,7 +49,7 @@ to prove).
 ├── Cli/                       # Main.lean, arg parsing, IO
 ├── Tests/                     # known-answer + round-trip + negative tests
 ├── proofs/                    # separate Lake package, requires qedshare + Mathlib
-│   ├── QedShareProofs/        # Field instance, interpolate_correct, combine_split, Axioms.lean
+│   ├── QedShareProofs/        # Field, PolyBridge, Interpolate, CombineSplit, SecrecyCard, Axioms
 │   ├── lakefile.toml
 │   └── lean-toolchain         # same version as the root one
 ├── docs/                      # planning + design docs
