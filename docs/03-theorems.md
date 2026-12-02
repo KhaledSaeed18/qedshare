@@ -21,7 +21,7 @@ own `mul_comm` and friends.
 | `mul_comm`, `mul_one`, `mul_zero` | Basic multiplication laws | `bv_decide` on `mulSpec` | core | ✅ |
 | `mul_add`, `add_mul` | Distributivity (both sides) | `bv_decide` (multiplication is linear over XOR) | core | ✅ |
 | `mul_assoc` | Associativity | `bv_decide`; **fallback** below | core | ✅ |
-| `mul_inv` | `a ≠ 0 → a * inv a = 1` | `decide` over 255 cases | core | ⏳ |
+| `mul_inv` | `a ≠ 0 → a * inv a = 1` | `bv_decide` (8 input bits) | core | ✅ |
 
 **`mul_assoc` fallback.** `bv_decide` hands the goal to a SAT solver, and SAT solvers are weak on
 XOR-heavy circuits. With 24 input bits, associativity might be slow. If it is, prove that `mul` is
