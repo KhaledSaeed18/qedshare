@@ -2,6 +2,7 @@ import Tests.Harness
 import Tests.Field
 import Tests.Rng
 import Tests.Poly
+import Tests.Shamir
 
 /-!
 # Tests

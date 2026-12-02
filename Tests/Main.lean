@@ -1,5 +1,6 @@
 import Tests.Field
 import Tests.Poly
+import Tests.Shamir
 
 /-!
 # Test driver
@@ -12,6 +13,7 @@ def main : IO UInt32 := do
   let mut failures := 0
   failures := failures + (← QedShare.Tests.Field.run)
   failures := failures + (← QedShare.Tests.Poly.run)
+  failures := failures + (← QedShare.Tests.Shamir.run)
   if failures == 0 then
     IO.println "all tests passed"
   else
