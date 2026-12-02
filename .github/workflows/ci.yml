@@ -26,7 +26,29 @@ jobs:
           test: true
           lint: false
 
+      - name: Tests build without warnings
+        run: lake build --wfail Tests tests
+
       - name: CLI smoke test
         run: |
           lake exe qedshare --help
           lake exe qedshare --version
+
+      - name: End-to-end split / combine round trip
+        run: |
+          set -euo pipefail
+          Q=.lake/build/bin/qedshare
+          head -c 200 /dev/urandom > secret.bin
+          $Q split --threshold 3 --shares 5 < secret.bin > shares.txt
+          test "$(wc -l < shares.txt)" -eq 5
+          sed -n '1p;3p;5p' shares.txt | $Q combine > out1.bin
+          sed -n '5p;2p;4p' shares.txt | $Q combine > out2.bin
+          cmp secret.bin out1.bin
+          cmp secret.bin out2.bin
+          # Too few shares must fail.
+          if sed -n '1p;2p' shares.txt | $Q combine > /dev/null; then exit 1; fi
+          # A damaged share (one payload hex digit changed) must fail.
+          if sed -n '1p;2p;3p' shares.txt \
+            | awk 'NR==1{c=substr($0,25,1); r=(c=="0")?"1":"0"; $0=substr($0,1,24) r substr($0,26)} {print}' \
+            | $Q combine > /dev/null; then exit 1; fi
+          echo "end-to-end OK"
