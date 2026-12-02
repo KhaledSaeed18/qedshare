@@ -53,7 +53,8 @@ name = "QedShare"            # pure core: Field, Poly, Shamir, Encoding
 name = "qedshare"            # the CLI binary
 root = "Cli.Main"
 ```
-If Lake cannot find `Cli.*` modules that `Cli.Main` imports, add a `[[lean_lib]] name = "Cli"`.
+The real `lakefile.toml` also declares `[[lean_lib]] name = "Cli"`, so that Lake can find the
+`Cli.*` modules that `Cli.Main` imports.
 **No `[[require]]` for Mathlib here**, ever (ADR 0004). The `proofs/` package gets its own
 `lakefile.toml` and `lean-toolchain` later, in the Phase 2 spike.
 
@@ -73,12 +74,10 @@ e.g. `QedShare/Version.lean` with `def QedShare.version : String := "0.1.0-dev"`
 - Triggers: `push` and `pull_request` on `main`.
 - One job on `ubuntu-latest`: `actions/checkout` (current major version), then
   `leanprover/lean-action@v1` (latest v1.x; check its README for input names).
-- Build with the output saved, then **fail on `sorry`**:
-  ```sh
-  lake build 2>&1 | tee build.log
-  ! grep -q "declaration uses 'sorry'" build.log
-  ```
-  (`lake build` only *warns* about `sorry`; this step turns the warning into a CI failure.)
+- Build with `lake build --wfail` (lean-action input `build-args: "--wfail"`). `--wfail` turns
+  every warning into an error. `declaration uses 'sorry'` is a warning, so any `sorry` fails CI.
+  (The original plan grepped the build log; `--wfail` does the same job and is stricter.)
+- Smoke-test the CLI with `lake exe qedshare --help` / `--version`.
 - Add a CI status badge to the top of `README.md`.
 - Later phases add: `lake test` (Phase 1), and a second job for `proofs/` with Mathlib's cache and
   the axiom audit (Phase 5).
@@ -86,7 +85,7 @@ e.g. `QedShare/Version.lean` with `def QedShare.version : String := "0.1.0-dev"`
 ## 3. Phase 0 acceptance check
 
 ```sh
-lake build                    # zero errors, zero warnings about sorry
+lake build --wfail            # zero errors, zero warnings (CI runs exactly this)
 lake exe qedshare --help      # prints usage
 lake exe qedshare --version   # prints 0.1.0-dev
 ```

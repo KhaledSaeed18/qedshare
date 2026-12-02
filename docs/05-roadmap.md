@@ -11,15 +11,15 @@ Step-by-step instructions: [`07-development.md`](07-development.md).
 - [x] Decide GF(2⁸) representation → `GF256` wrapping `UInt8` (ADR 0005)
 - [x] `.gitignore` ready for a public repo; commits use the GitHub noreply email
 - [x] GitHub repo created: https://github.com/KhaledSaeed18/qedshare (public)
-- [ ] First push of `main` (planning docs)
-- [ ] Rename local folder `~/lean-shamir/` → `~/qedshare/`
-- [ ] Install `elan` (`07-development.md` §1)
-- [ ] Pin `lean-toolchain` to latest stable **that has a Mathlib tag** (`v4.36.0` as of 2026-12-03)
-- [ ] `lakefile.toml`: library `QedShare` + executable `qedshare`, no Mathlib (§2)
-- [ ] `QedShare.lean` + placeholder module; `Cli/Main.lean` with `--help` / `--version` (§2)
-- [ ] `lake build` green; `lake exe qedshare --help` works (§3)
-- [ ] CI: `.github/workflows/ci.yml` with `leanprover/lean-action`, `lake build`
-- [ ] CI: fail if the build log contains `declaration uses 'sorry'` (`lake build` only warns)
+- [x] First push of `main` (planning docs)
+- [x] Rename local folder `~/lean-shamir/` → `~/qedshare/`
+- [x] Install `elan` (`07-development.md` §1)
+- [x] Pin `lean-toolchain` to latest stable **that has a Mathlib tag** → `v4.36.0`
+- [x] `lakefile.toml`: library `QedShare` + library `Cli` + executable `qedshare`, no Mathlib (§2)
+- [x] `QedShare.lean` + `QedShare/Version.lean`; `Cli/Main.lean` with `--help` / `--version` (§2)
+- [x] `lake build --wfail` green; `lake exe qedshare --help` works (§3)
+- [x] CI: `.github/workflows/ci.yml` with `leanprover/lean-action`, `lake build`
+- [x] CI: fail on `sorry`, via `lake build --wfail` (every warning, including `sorry`, is an error)
 - [ ] CI badge in README; first green run on GitHub
 
 ## Phase 1 — Field GF(2⁸)
