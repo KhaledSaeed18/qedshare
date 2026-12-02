@@ -23,7 +23,7 @@ jobs:
       - uses: leanprover/lean-action@v1
         with:
           build-args: "--wfail"
-          test: false
+          test: true
           lint: false
 
       - name: CLI smoke test
