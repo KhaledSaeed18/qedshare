@@ -1,4 +1,5 @@
 import QedShare.Version
+import QedShare.Field
 
 /-!
 # QedShare
