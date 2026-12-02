@@ -35,7 +35,7 @@ Step-by-step instructions: [`07-development.md`](07-development.md).
 - [x] Vanishing polynomial `g`; prove `eval_vanishing`
 - [x] Lagrange `interpolateAtZero` (executable)
 - [x] Round-trip tests (no proof yet)
-- [ ] Spike: create the `proofs/` package, add a `Field GF256` instance, and state
+- [x] Spike: create the `proofs/` package, add a `Field GF256` instance, and state
       `interpolate_correct` against Mathlib `Lagrange` (it may stay `sorry` on a branch). This
       lowers the biggest risk early.
 
@@ -58,9 +58,9 @@ Step-by-step instructions: [`07-development.md`](07-development.md).
 - [ ] Tag `v0.1.0` (correctness proofs may still be partial; the README must say so)
 
 ## Phase 5 — Headline proofs (`proofs/` package)
-- [ ] `interpolate_correct` → `combine_split`
-- [ ] `perfect_secrecy_card`
-- [ ] `proofs/QedShareProofs/Axioms.lean` audit
+- [x] `interpolate_correct` → `combine_split`
+- [x] `perfect_secrecy_card` (plus `validRand_finite`)
+- [x] `proofs/QedShareProofs/Axioms.lean` audit (`#audit_axioms`, fails the build outside the trusted base)
 - [ ] CI: second job that builds `proofs/` (`lake exe cache get && lake build`) and runs the axiom audit
 - [ ] Tag `v0.2.0`
 
