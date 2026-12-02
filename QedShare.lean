@@ -1,6 +1,7 @@
 import QedShare.Version
 import QedShare.Field
 import QedShare.Poly
+import QedShare.Shamir
 
 /-!
 # QedShare
