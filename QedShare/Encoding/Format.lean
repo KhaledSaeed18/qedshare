@@ -1,0 +1,139 @@
+import QedShare.Shamir.Share
+import QedShare.Encoding.Crc32
+import QedShare.Encoding.Hex
+
+/-!
+# Share text format `qs1`
+
+```
+qs1-<setid>-<k>-<x>-<payload>-<checksum>
+```
+
+All fields are lowercase hex (`docs/06-share-format.md`):
+
+| Field      | Bytes      | Meaning                                                |
+|------------|------------|--------------------------------------------------------|
+| `qs1`      | —          | Format tag and version                                 |
+| `setid`    | 4          | Random, the same for every share of one split          |
+| `k`        | 1          | Threshold                                              |
+| `x`        | 1          | Share index (never 0 for shares made by `split`)       |
+| `payload`  | any        | One byte per byte of `secret ‖ tag`                    |
+| `checksum` | 4          | CRC-32 of `setid ‖ k ‖ x ‖ payload` (accidents only)   |
+
+`decode_encode` proves that decoding an encoded share gives back exactly the same record.
+-/
+
+namespace QedShare
+namespace Encoding
+
+open Shamir
+
+/-- A share together with the metadata written next to it. -/
+structure ShareRecord where
+  /-- Random identifier shared by all shares of one split. -/
+  setId : UInt32
+  /-- The threshold of the split. -/
+  k : UInt8
+  /-- The share itself. -/
+  share : Share
+  deriving DecidableEq, Repr
+
+/-- Why a share string could not be decoded. -/
+inductive DecodeError where
+  /-- Not six `-`-separated fields. -/
+  | badLayout
+  /-- The first field is not `qs1`. -/
+  | unknownTag
+  /-- A field is not valid hex, or has the wrong length. -/
+  | badField
+  /-- The checksum does not match: the share was mistyped or damaged. -/
+  | badChecksum
+  deriving DecidableEq, Repr
+
+/-- The format tag. -/
+def tag : List Char := ['q', 's', '1']
+
+/-- Split a character list at every `-`. -/
+def splitDash : List Char → List (List Char)
+  | [] => [[]]
+  | c :: cs =>
+    if c = '-' then [] :: splitDash cs
+    else match splitDash cs with
+      | [] => [[c]]
+      | f :: fs => (c :: f) :: fs
+
+/-- Read 4 big-endian bytes as a `UInt32`. -/
+def fromBytes4 : List UInt8 → Option UInt32
+  | [a, b, c, d] =>
+    some ((a.toUInt32 <<< 24) ||| (b.toUInt32 <<< 16) ||| (c.toUInt32 <<< 8) ||| d.toUInt32)
+  | _ => none
+
+/-- The bytes covered by the checksum: `setid ‖ k ‖ x ‖ payload`. -/
+def checkedBytes (r : ShareRecord) : List UInt8 :=
+  Crc32.toBytes r.setId ++ [r.k, r.share.x.val] ++ r.share.ys.map (·.val)
+
+/-- The checksum of a record. -/
+def checksum (r : ShareRecord) : UInt32 := Crc32.crc32 (checkedBytes r)
+
+/-- Encode a record as characters. -/
+def encodeChars (r : ShareRecord) : List Char :=
+  tag ++ '-' :: Hex.encode (Crc32.toBytes r.setId) ++ '-' :: Hex.encode [r.k] ++
+    '-' :: Hex.encode [r.share.x.val] ++ '-' :: Hex.encode (r.share.ys.map (·.val)) ++
+    '-' :: Hex.encode (Crc32.toBytes (checksum r))
+
+/-- Encode a record as a share string `qs1-…`. -/
+def encode (r : ShareRecord) : String := String.ofList (encodeChars r)
+
+/-- Decode characters into a record, checking layout, tag, field lengths and checksum. -/
+def decodeChars (cs : List Char) : Except DecodeError ShareRecord :=
+  match splitDash cs with
+  | [t, sid, kk, xx, pl, cc] =>
+    if t ≠ tag then .error .unknownTag else
+    match Hex.decode sid >>= fromBytes4, Hex.decode kk, Hex.decode xx, Hex.decode pl,
+        Hex.decode cc >>= fromBytes4 with
+    | some setId, some [k], some [x], some payload, some crc =>
+      let r : ShareRecord := ⟨setId, k, ⟨⟨x⟩, payload.map GF256.mk⟩⟩
+      if checksum r = crc then .ok r else .error .badChecksum
+    | _, _, _, _, _ => .error .badField
+  | _ => .error .badLayout
+
+/-- Decode a share string. (The CLI trims surrounding whitespace before calling this.) -/
+def decode (s : String) : Except DecodeError ShareRecord := decodeChars s.toList
+
+/-! ## Round trip -/
+
+theorem splitDash_of_not_mem (f : List Char) (h : '-' ∉ f) : splitDash f = [f] := by
+  induction f with
+  | nil => rfl
+  | cons c f ih =>
+    simp only [List.mem_cons, not_or] at h
+    simp [splitDash, Ne.symm h.1, ih h.2]
+
+theorem splitDash_append (f rest : List Char) (h : '-' ∉ f) :
+    splitDash (f ++ '-' :: rest) = f :: splitDash rest := by
+  induction f with
+  | nil => simp [splitDash]
+  | cons c f ih =>
+    simp only [List.mem_cons, not_or] at h
+    simp [splitDash, Ne.symm h.1, ih h.2]
+
+theorem fromBytes4_toBytes (w : UInt32) : fromBytes4 (Crc32.toBytes w) = some w := by
+  simp only [Crc32.toBytes, fromBytes4, Option.some.injEq]
+  bv_decide
+
+/-- Decoding an encoded share gives back exactly the same record. -/
+theorem decodeChars_encodeChars (r : ShareRecord) : decodeChars (encodeChars r) = .ok r := by
+  obtain ⟨setId, k, ⟨⟨x⟩, ys⟩⟩ := r
+  have hd := Hex.dash_not_mem_encode
+  have htag : '-' ∉ tag := by decide
+  simp only [encodeChars, decodeChars, List.append_assoc, List.cons_append]
+  rw [splitDash_append _ _ htag, splitDash_append _ _ (hd _), splitDash_append _ _ (hd _),
+    splitDash_append _ _ (hd _), splitDash_append _ _ (hd _), splitDash_of_not_mem _ (hd _)]
+  simp [Hex.decode_encode, fromBytes4_toBytes, List.map_map, Function.comp_def]
+
+/-- Decoding an encoded share gives back exactly the same record. -/
+theorem decode_encode (r : ShareRecord) : decode (encode r) = .ok r := by
+  simp only [decode, encode, String.toList_ofList, decodeChars_encodeChars]
+
+end Encoding
+end QedShare
