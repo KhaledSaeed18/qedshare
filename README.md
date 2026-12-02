@@ -10,7 +10,7 @@ Split a secret (a password-manager master key, an SSH key, a wallet seed) into `
 **any `k` shares rebuild it** and **any `k − 1` shares reveal nothing at all** — and have the
 important guarantees checked by Lean's kernel as theorems, not just by tests.
 
-> **Status:** 🚧 Early development (Phase 0 done: project builds, CLI is a stub). Do not use for real secrets.
+> **Status:** 🚧 Early development (Phase 1 done: GF(2⁸) field proven; CLI is a stub). Do not use for real secrets.
 
 ---
 
@@ -36,8 +36,8 @@ The theorems are about the exact code that the executable runs.
 
 | # | Guarantee | Status |
 |---|-----------|--------|
-| 1 | GF(2⁸) arithmetic satisfies the field laws | ⏳ planned |
-| 2 | Constant-time multiply ≡ textbook multiply, for every input | ⏳ planned |
+| 1 | GF(2⁸) arithmetic satisfies the field laws | ✅ proven |
+| 2 | Constant-time multiply ≡ textbook multiply, for every input | ✅ proven |
 | 3 | `split` never emits a share at `x = 0`, and all indices are distinct | ⏳ planned |
 | 4 | Any `k` or more distinct shares from one split reconstruct the exact secret | ⏳ planned |
 | 5 | Any `k − 1` shares are equally consistent with every possible secret (perfect secrecy) | ⏳ planned |
