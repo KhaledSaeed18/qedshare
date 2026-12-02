@@ -1,5 +1,7 @@
 # qedshare
 
+[![CI](https://github.com/KhaledSaeed18/qedshare/actions/workflows/ci.yml/badge.svg)](https://github.com/KhaledSaeed18/qedshare/actions/workflows/ci.yml)
+
 *Pronounced "Q-E-D share". Q.E.D. is how a proof ends.*
 
 A **formally verified Shamir's Secret Sharing tool**, written in [Lean 4](https://lean-lang.org).
@@ -8,7 +10,7 @@ Split a secret (a password-manager master key, an SSH key, a wallet seed) into `
 **any `k` shares rebuild it** and **any `k − 1` shares reveal nothing at all** — and have the
 important guarantees checked by Lean's kernel as theorems, not just by tests.
 
-> **Status:** 🚧 Planning. Nothing here is usable yet. Do not use for real secrets.
+> **Status:** 🚧 Early development (Phase 0 done: project builds, CLI is a stub). Do not use for real secrets.
 
 ---
 
