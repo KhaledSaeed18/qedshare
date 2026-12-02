@@ -39,7 +39,7 @@ Benefits vs a prime field: no big integers, no overflow, any-length secret, shar
 | Evaluate polynomial | Horner's method |
 | Reconstruct `f(0)` | Lagrange interpolation at 0 |
 | Multiply | Constant-time shift-and-add (`xtime` with masks, no branches/tables) |
-| Inverse | Exponentiation `a²⁵⁴` (constant-time) |
+| Inverse | Exponentiation `a²⁵⁴` (only used on public share indices) |
 | Randomness | OS CSPRNG (trusted, outside proofs) |
 
 ## Lagrange at zero (the formula we will implement)
@@ -47,3 +47,11 @@ Benefits vs a prime field: no big integers, no overflow, any-length secret, shar
 ```
 s = Σᵢ yᵢ · Πⱼ≠ᵢ  xⱼ / (xⱼ − xᵢ)        (all arithmetic in GF(2⁸); − is XOR)
 ```
+
+## Why `k − 1` shares reveal nothing (the idea behind the proof)
+
+Say an attacker sees shares at a set of positions `T`, with `|T| ≤ k − 1`. Pick any other secret
+`s'`. There is a polynomial `g` of degree `|T|` with `g(0) = 1` and `g(t) = 0` at every `t ∈ T`:
+`g(x) = Π (1 + x/t)`. Then `f + (s + s')·g` has secret `s'` and **exactly the same shares on `T`**.
+This swap pairs up the random choices one to one, so every secret explains the observed shares in
+the same number of ways. That is the `perfect_secrecy` theorem (`03-theorems.md`).
