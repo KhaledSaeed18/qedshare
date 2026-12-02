@@ -52,3 +52,21 @@ jobs:
             | awk 'NR==1{c=substr($0,25,1); r=(c=="0")?"1":"0"; $0=substr($0,1,24) r substr($0,26)} {print}' \
             | $Q combine > /dev/null; then exit 1; fi
           echo "end-to-end OK"
+
+  proofs:
+    name: Mathlib proofs + axiom audit (proofs/)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Builds the separate `proofs/` package (ADR 0004). `use-mathlib-cache` downloads
+      # prebuilt Mathlib .olean files (`lake exe cache get`) instead of compiling Mathlib.
+      # --wfail fails on any `sorry`; QedShareProofs.Axioms also fails the build if a headline
+      # theorem depends on an axiom outside the trusted base.
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: proofs
+          use-mathlib-cache: true
+          build-args: "--wfail"
+          test: false
+          lint: false
