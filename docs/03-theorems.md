@@ -49,9 +49,9 @@ argument (`mulByte_xor_left`), and proves associativity for a single-bit `a` wit
 | Name | Statement | Strategy | Where | Status |
 |------|-----------|----------|-------|--------|
 | `Params.mk?_isSome_iff` | `Params.mk? k n` succeeds exactly when `2 ≤ k ≤ n ≤ 255` | `decide`/`omega` | core | ✅ |
-| `split_length` | `split` returns exactly `n` shares, and each payload is as long as the secret | by construction | core | ⏳ |
-| `split_no_zero_index` | No share produced by `split` has `x = 0` | by construction | core | ⏳ |
-| `split_distinct_indices` | All share indices from one split are distinct | by construction | core | ⏳ |
+| `split_length` | `split` returns exactly `n` shares, and each payload is as long as the secret | by construction | core | ✅ |
+| `split_no_zero_index` | No share produced by `split` has `x = 0` | by construction | core | ✅ |
+| `split_distinct_indices` | All share indices from one split are distinct | by construction | core | ✅ |
 | `combine_split` | For any secret, any randomness, any `m ≥ k` distinct shares of one split: `combine k shares = .ok secret` | from `interpolate_correct` | proofs/ | ⏳ |
 | `perfect_secrecy` | For any set `T` of at most `k − 1` share indices and any two secrets `s`, `s'` of the same length, there is a **bijection** `σ` on the randomness with: shares on `T` of `split s r` = shares on `T` of `split s' (σ r)` | explicit shift, see below | core | ⏳ |
 | `perfect_secrecy_card` | Hence, for any observed values on `T`, exactly as many random choices produce them from `s` as from `s'`: the shares are equally likely for every secret | `Fintype.card_congr` | proofs/ | ⏳ |
