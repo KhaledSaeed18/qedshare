@@ -10,7 +10,9 @@ Split a secret (a password-manager master key, an SSH key, a wallet seed) into `
 **any `k` shares rebuild it** and **any `k − 1` shares reveal nothing at all** — and have the
 important guarantees checked by Lean's kernel as theorems, not just by tests.
 
-> **Status:** 🚧 Early development. The verified core (field, polynomials, split/combine, share format) is done; the CLI is still a stub. Do not use for real secrets.
+> **Status:** 🚧 Early development. The CLI works and the core guarantees below are proven, except
+> full reconstruction correctness (tested, proof in progress). It has not been audited. Do not use for
+> real secrets yet.
 
 ---
 
@@ -46,15 +48,23 @@ The theorems are about the exact code that the executable runs.
 
 Full list and proof strategy: [`docs/03-theorems.md`](docs/03-theorems.md).
 
-## Planned usage
+## Usage
 
 ```sh
-# split a secret into 5 shares, any 3 can rebuild it
-qedshare split --threshold 3 --shares 5 < secret.txt
+# Split a secret into 5 shares; any 3 rebuild it. Shares are printed one per line.
+qedshare split --threshold 3 --shares 5 < secret.txt > shares.txt
 
-# rebuild from any 3 shares
-qedshare combine share-1.txt share-3.txt share-5.txt > secret.txt
+# ...or write share-1.txt … share-5.txt (owner read/write only) into a directory.
+qedshare split -k 3 -n 5 --in secret.txt --out-dir shares/
+
+# Rebuild from any 3 shares (files, or one share per line on stdin).
+qedshare combine shares/share-1.txt shares/share-3.txt shares/share-5.txt > secret.txt
 ```
+
+A share looks like `qs1-6385dd25-03-01-c94e2656…-1a2b3c4d`
+([format](docs/06-share-format.md)). The secret is never accepted as a command-line argument.
+`combine` refuses too few shares, duplicates, shares from different splits and damaged shares,
+and checks a CRC-32 tag over the secret after rebuilding it.
 
 ## Documentation
 
