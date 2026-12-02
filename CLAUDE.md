@@ -22,10 +22,13 @@ just tests. The project is currently in the **planning phase** — read `docs/` 
 ```sh
 lake build                     # build library + CLI (must pass with zero errors)
 lake test                      # run test vectors (once Tests/ exists)
-lake exe qedshare --help    # run the CLI
+lake exe qedshare --help       # run the CLI
+cd proofs && lake exe cache get && lake build   # Mathlib-based proofs (separate package)
 ```
 
-The Lean version is pinned in `lean-toolchain`. Do not bump it casually; a bump is its own commit.
+The Lean version is pinned in `lean-toolchain`, and the root and `proofs/` packages use the same
+version. Only pin a version that has a matching Mathlib tag. Do not bump it casually; a bump is its
+own commit and updates both files.
 
 ## Architecture rules
 
@@ -33,7 +36,7 @@ The Lean version is pinned in `lean-toolchain`. Do not bump it casually; a bump 
   randomness, which is passed in as an argument (bytes), never fetched inside the core.
   Only `Cli/` touches files, stdin/stdout, and the OS RNG.
 - **Layering is one-way:** `Field → Poly → Shamir → Encoding → Cli`. Lower layers never import
-  higher ones.
+  higher ones. The separate `proofs/` package sits on top and may import any layer.
 - **Spec vs implementation.** Each fast/constant-time function has a simple, obviously-correct
   `spec` version next to it, and a theorem that they agree. Proofs are written about the spec
   where possible and transferred through that equivalence.
@@ -46,11 +49,13 @@ The Lean version is pinned in `lean-toolchain`. Do not bump it casually; a bump 
   status column must be updated in the same commit that proves it.
 - `bv_decide` and `decide` are the preferred tools for GF(2⁸) facts (finite, 256 elements).
 - `bv_decide` relies on the `Lean.ofReduceBool` axiom. That is acceptable, but every headline
-  theorem must be listed in `Proofs/Axioms.lean` with a `#print axioms` check so the trusted base
-  stays visible.
+  theorem must be listed in `proofs/QedShareProofs/Axioms.lean` with a `#print axioms` check so the
+  trusted base stays visible.
 - Avoid `native_decide` unless discussed — prefer `decide` or `bv_decide`.
-- Mathlib is **not** a dependency yet. Adding it is a decision (see `docs/decisions/`); do not add
-  it as a side effect of another change.
+- **Mathlib lives only in `proofs/`** (ADR 0004). The root package (`QedShare/`, `Cli/`, `Tests/`)
+  must never `require` or `import` Mathlib. Write a proof in the root package when you can do it
+  without Mathlib; use `proofs/` only when Mathlib is really needed. `proofs/` states theorems about
+  root-package definitions and never redefines them.
 
 ## Code style
 
