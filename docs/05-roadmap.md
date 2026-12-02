@@ -49,12 +49,12 @@ Step-by-step instructions: [`07-development.md`](07-development.md).
 - [x] Prove `decode_encode`
 
 ## Phase 4 — CLI (first usable release)
-- [ ] `split --threshold k --shares n`, `combine <files…>`
-- [ ] Secret is read from stdin or a file only, never from argv
-- [ ] OS randomness (`IO.getRandomBytes`): check which OS source the Lean runtime uses on macOS and
-      Linux, and record it in `04-threat-model.md`
-- [ ] Clear error messages that never include secret bytes
-- [ ] Negative tests
+- [x] `split --threshold k --shares n [--in f] [--out-dir d]`, `combine [files…]` (stdin when no files)
+- [x] Secret is read from stdin or a file only, never from argv
+- [x] OS randomness (`IO.getRandomBytes`): `/dev/urandom` on macOS and Linux, recorded in
+      `04-threat-model.md`
+- [x] Clear error messages that never include secret bytes
+- [x] Negative tests (unit tests + end-to-end round trip in CI)
 - [ ] Tag `v0.1.0` (correctness proofs may still be partial; the README must say so)
 
 ## Phase 5 — Headline proofs (`proofs/` package)
