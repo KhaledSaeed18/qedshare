@@ -4,6 +4,7 @@ import Tests.Rng
 import Tests.Poly
 import Tests.Shamir
 import Tests.Encoding
+import Tests.Cli
 
 /-!
 # Tests
