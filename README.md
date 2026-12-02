@@ -67,4 +67,4 @@ lake exe qedshare --help
 
 ## License
 
-To be decided (MIT or Apache-2.0) — see roadmap Phase 0.
+[Apache License 2.0](LICENSE), the same license as Lean core and Mathlib.

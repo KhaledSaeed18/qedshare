@@ -5,7 +5,7 @@ Each phase ends with `lake build` green and docs updated.
 ## Phase 0 — Setup
 - [x] Choose final project name → `qedshare` (ADR 0003)
 - [ ] Rename local folder `lean-shamir/` → `qedshare/`
-- [ ] Choose license (MIT or Apache-2.0)
+- [x] Choose license → Apache-2.0 (`LICENSE`)
 - [ ] Install `elan`; `lake init` with library `QedShare` + executable `qedshare`
 - [ ] Pin `lean-toolchain` to latest stable
 - [ ] `.gitignore`, GitHub repo, first commit
