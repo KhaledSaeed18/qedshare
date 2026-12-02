@@ -48,7 +48,7 @@ argument (`mulByte_xor_left`), and proves associativity for a single-bit `a` wit
 
 | Name | Statement | Strategy | Where | Status |
 |------|-----------|----------|-------|--------|
-| `Params.mk?_isSome_iff` | `Params.mk? k n` succeeds exactly when `2 ≤ k ≤ n ≤ 255` | `decide`/`omega` | core | ⏳ |
+| `Params.mk?_isSome_iff` | `Params.mk? k n` succeeds exactly when `2 ≤ k ≤ n ≤ 255` | `decide`/`omega` | core | ✅ |
 | `split_length` | `split` returns exactly `n` shares, and each payload is as long as the secret | by construction | core | ⏳ |
 | `split_no_zero_index` | No share produced by `split` has `x = 0` | by construction | core | ⏳ |
 | `split_distinct_indices` | All share indices from one split are distinct | by construction | core | ⏳ |
