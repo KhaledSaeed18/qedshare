@@ -4,6 +4,7 @@ description = "Formally verified Shamir's Secret Sharing CLI over GF(2^8)"
 keywords = ["cryptography", "secret-sharing", "shamir", "verification"]
 license = "Apache-2.0"
 defaultTargets = ["QedShare", "qedshare"]
+testDriver = "tests"
 
 # Pure core: Field, Poly, Shamir, Encoding. No IO, no Mathlib (ADR 0002, ADR 0004).
 [[lean_lib]]
@@ -17,3 +18,11 @@ name = "Cli"
 [[lean_exe]]
 name = "qedshare"
 root = "Cli.Main"
+
+# Test suite, run with `lake test` (known-answer, round-trip and negative tests).
+[[lean_lib]]
+name = "Tests"
+
+[[lean_exe]]
+name = "tests"
+root = "Tests.Main"
