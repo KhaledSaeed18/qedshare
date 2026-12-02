@@ -61,7 +61,7 @@ Step-by-step instructions: [`07-development.md`](07-development.md).
 - [x] `interpolate_correct` → `combine_split`
 - [x] `perfect_secrecy_card` (plus `validRand_finite`)
 - [x] `proofs/QedShareProofs/Axioms.lean` audit (`#audit_axioms`, fails the build outside the trusted base)
-- [ ] CI: second job that builds `proofs/` (`lake exe cache get && lake build`) and runs the axiom audit
+- [x] CI: second job that builds `proofs/` (`lake exe cache get && lake build`) and runs the axiom audit
 - [ ] Tag `v0.2.0`
 
 ## Phase 6 — Polish & publish
