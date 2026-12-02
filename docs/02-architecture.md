@@ -57,14 +57,14 @@ to prove).
 └── lean-toolchain
 ```
 
-## Key types (sketch: refine during implementation)
+## Key types
 
 ```lean
 namespace QedShare
 
 structure GF256 where                    -- ADR 0005: a wrapper type, NOT `abbrev GF := UInt8`
   val : UInt8
-  deriving DecidableEq, Repr, Inhabited
+  deriving DecidableEq, Repr, Inhabited, Hashable
 
 structure Params where
   k : Nat
@@ -75,7 +75,10 @@ structure Params where
 
 structure Share where
   x : GF256                              -- never 0 (proven)
-  ys : ByteArray                         -- one byte per secret byte
+  ys : List GF256                        -- one value per secret byte
 ```
+
+Payloads are `List GF256` in the core, not `ByteArray`: lists are far easier to reason about in
+proofs, and secrets are short. The CLI converts at the IO boundary.
 
 The representation question (`UInt8` vs `BitVec 8`) is settled by ADR 0005.
