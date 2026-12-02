@@ -40,7 +40,7 @@ argument (`mulByte_xor_left`), and proves associativity for a single-bit `a` wit
 |------|-----------|----------|-------|--------|
 | `eval_zero` | A polynomial with constant term `s` evaluates to `s` at `x = 0` | induction | core | ✅ |
 | `horner_eq_sum` | Horner evaluation equals the sum-of-powers definition | induction | core | ✅ |
-| `eval_add`, `eval_mul`, `eval_smul` | Evaluation respects `+`, `*` and scaling | induction + field laws | core | ⏳ |
+| `eval_add`, `eval_mul`, `eval_smul` | Evaluation respects `+`, `*` and scaling | induction + field laws | core | ✅ |
 | `eval_vanishing` | `g(x) = Πₜ (1 + x·t⁻¹)` has `g(0) = 1` and `g(t) = 0` for every `t ∈ T` (all `t ≠ 0`) | `eval_mul` + `mul_inv` | core | ⏳ |
 | `interpolate_correct` | Given `m ≥ k` points with distinct `x` on a polynomial of degree `< k`, Lagrange at 0 returns `f(0)` | `Field GF256` instance + Mathlib `Lagrange` | proofs/ | ⏳ |
 
