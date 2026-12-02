@@ -94,7 +94,7 @@ nonzero leading coefficient. Such a `split` would not satisfy the theorem.
 ## Trusted base (not proven)
 
 - Lean kernel and compiler, C toolchain.
-- OS random number generator.
+- OS random number generator (`/dev/urandom` via `IO.getRandomBytes`; see `04-threat-model.md`).
 - `Lean.ofReduceBool` axiom (used by `bv_decide`).
 - Standard axioms `propext`, `Classical.choice`, `Quot.sound` (used by Mathlib and most Lean proofs).
 - Mathlib's definitions of `Polynomial` and `Lagrange` (we trust that they mean what they say).

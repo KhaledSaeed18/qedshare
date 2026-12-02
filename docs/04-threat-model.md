@@ -28,6 +28,16 @@ Only secret values need constant-time handling. In practice that means GF(2⁸) 
 | Measures timing of `split` / `combine` | Branch-free, table-free GF(2⁸) `add`/`mul` on secret data (best effort, not proven) |
 | Reads shell history or the process list | The CLI never accepts the secret as a command-line argument: stdin or a file only |
 
+## Randomness
+
+`split` needs `(len(secret) + 4) · (k − 1)` random coefficient bytes, plus 4 bytes for the set id.
+The CLI gets them from Lean's `IO.getRandomBytes`. In Lean v4.36.0 (`src/runtime/io.cpp`) that
+reads `/dev/urandom` on macOS and Linux, and calls `BCryptGenRandom` on Windows. Both are the
+operating system's cryptographically secure generators. (Lean's docstring says the function is "not
+guaranteed to be cryptographically secure"; that is a general caveat, and the implementation above
+is what we rely on.) Random bytes are used directly as GF(2⁸) coefficients, so there is no modulo
+bias. Every run fetches fresh randomness.
+
 ## Out of scope (v1)
 
 - **Malicious shareholders forging valid-looking shares** to make `combine` output a wrong secret.
