@@ -3,20 +3,38 @@
 ## Layers (one-way dependencies)
 
 ```
-Field  →  Poly  →  Shamir  →  Encoding  →  Cli
+Field  →  Poly  →  Shamir  →  Encoding  →  Cli          root package `qedshare` (no Mathlib)
 (pure)    (pure)   (pure)     (pure)       (IO)
+                                                  ↑
+                               proofs/  (package `QedShareProofs`, uses Mathlib, ADR 0004)
 ```
 
 | Layer | Responsibility |
 |-------|----------------|
 | `Field` | GF(2⁸): `add`, `mul` (constant-time), `mulSpec` (textbook), `inv`, field-law theorems |
-| `Poly` | Polynomial as coefficient list, Horner `eval`, Lagrange `interpolateAtZero` |
-| `Shamir` | `Params` (validated `k`, `n`), `split`, `combine`, the security theorems |
+| `Poly` | Polynomial as coefficient list, Horner `eval`, Lagrange `interpolateAtZero`, `eval_mul` |
+| `Shamir` | `Params` (validated `k`, `n`), `split`, `combine`, `perfect_secrecy` |
 | `Encoding` | Share ⇄ text (version, set id, threshold, index, payload, checksum) |
 | `Cli` | Argument parsing, file/stdin IO, OS randomness, error messages |
+| `proofs/` | `Field GF256` instance, bridge to Mathlib `Polynomial`, `interpolate_correct`, `combine_split`, axiom audit |
 
-**Rule:** randomness is an *input* to `split` (a `ByteArray` of coefficients), never produced inside
-the core. This keeps `split` pure and lets theorems quantify over *all* possible random choices.
+**Rule:** randomness is an *input* to `split` (one list of random coefficients per secret byte),
+never produced inside the core. This keeps `split` pure and lets theorems quantify over *all*
+possible random choices.
+
+## Which data is secret
+
+Constant-time code is only needed where secret data goes (see `04-threat-model.md`):
+
+| Value | Secret? | Operations it goes through |
+|-------|---------|----------------------------|
+| secret bytes, random coefficients | yes | `add`, `mul` (by public `x`) in Horner |
+| share payloads `yᵢ` | yes (together) | `add`, `mul` (by public Lagrange weights) |
+| share indices `xᵢ`, `k`, `n`, set id | no | `inv`, `mul` to build Lagrange weights |
+
+So `mul` and `add` must be branch-free and table-free. `inv` is only ever applied to public `xᵢ`
+values, so it does not need to be constant-time (it still is, as `a²⁵⁴`, because that is simplest
+to prove).
 
 ## Planned folder layout
 
@@ -26,20 +44,27 @@ the core. This keeps `split` pure and lets theorems quantify over *all* possible
 ├── QedShare/
 │   ├── Field/                 # GF(2⁸) ops + spec + proofs
 │   ├── Poly/                  # Horner, Lagrange
-│   ├── Shamir/                # Params, split, combine
-│   ├── Encoding/              # share text format
-│   └── Proofs/                # headline theorems, Axioms.lean audit
+│   ├── Shamir/                # Params, split, combine, perfect_secrecy
+│   └── Encoding/              # share text format
 ├── Cli/                       # Main.lean, arg parsing, IO
 ├── Tests/                     # known-answer + round-trip + negative tests
+├── proofs/                    # separate Lake package, requires qedshare + Mathlib
+│   ├── QedShareProofs/        # Field instance, interpolate_correct, combine_split, Axioms.lean
+│   ├── lakefile.toml
+│   └── lean-toolchain         # same version as the root one
 ├── docs/                      # planning + design docs
-├── lakefile.toml              # (Phase 0)
-└── lean-toolchain             # (Phase 0)
+├── lakefile.toml
+└── lean-toolchain
 ```
 
-## Key types (sketch — refine during implementation)
+## Key types (sketch: refine during implementation)
 
 ```lean
-abbrev GF := UInt8                       -- or BitVec 8; decide in Phase 1
+namespace QedShare
+
+structure GF256 where                    -- ADR 0005: a wrapper type, NOT `abbrev GF := UInt8`
+  val : UInt8
+  deriving DecidableEq, Repr, Inhabited
 
 structure Params where
   k : Nat
@@ -49,9 +74,8 @@ structure Params where
   hn : n ≤ 255
 
 structure Share where
-  x : GF                                 -- never 0 (proven)
+  x : GF256                              -- never 0 (proven)
   ys : ByteArray                         -- one byte per secret byte
 ```
 
-Open question: `UInt8` (fast, idiomatic) vs `BitVec 8` (best `bv_decide` support).
-Likely answer: implement over `UInt8`, prove via its `toBitVec`. Record the decision as an ADR.
+The representation question (`UInt8` vs `BitVec 8`) is settled by ADR 0005.
