@@ -3,6 +3,7 @@ import Tests.Field
 import Tests.Rng
 import Tests.Poly
 import Tests.Shamir
+import Tests.Encoding
 
 /-!
 # Tests
