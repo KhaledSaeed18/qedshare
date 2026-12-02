@@ -31,22 +31,22 @@ Step-by-step instructions: [`07-development.md`](07-development.md).
 - [x] Known-answer tests from AES references (FIPS 197); set up `lake test` (also in CI)
 
 ## Phase 2 — Polynomials
-- [ ] Horner `eval`; prove `eval_zero`, `horner_eq_sum`, `eval_add`, `eval_mul`, `eval_smul`
-- [ ] Vanishing polynomial `g`; prove `eval_vanishing`
-- [ ] Lagrange `interpolateAtZero` (executable)
-- [ ] Round-trip tests (no proof yet)
+- [x] Horner `eval`; prove `eval_zero`, `horner_eq_sum`, `eval_add`, `eval_mul`, `eval_smul`
+- [x] Vanishing polynomial `g`; prove `eval_vanishing`
+- [x] Lagrange `interpolateAtZero` (executable)
+- [x] Round-trip tests (no proof yet)
 - [ ] Spike: create the `proofs/` package, add a `Field GF256` instance, and state
       `interpolate_correct` against Mathlib `Lagrange` (it may stay `sorry` on a branch). This
       lowers the biggest risk early.
 
 ## Phase 3 — Shamir core + Encoding
-- [ ] `Params` + `Params.mk?`; prove `Params.mk?_isSome_iff`
-- [ ] `split` (randomness as argument), `combine k shares`
-- [ ] Prove `split_length`, `split_no_zero_index`, `split_distinct_indices`
-- [ ] Prove `combine_rejects_duplicates`, `combine_rejects_too_few`, `combine_rejects_zero_index`
-- [ ] Prove `perfect_secrecy` (core, no Mathlib)
-- [ ] Share text format (see `06-share-format.md`): CRC-32 per share, CRC-32 secret tag, set id
-- [ ] Prove `decode_encode`
+- [x] `Params` + `Params.mk?`; prove `Params.mk?_isSome_iff`
+- [x] `split` (randomness as argument), `combine k shares`
+- [x] Prove `split_length`, `split_no_zero_index`, `split_distinct_indices`
+- [x] Prove `combine_rejects_duplicates`, `combine_rejects_too_few`, `combine_rejects_zero_index`
+- [x] Prove `perfect_secrecy` (core, no Mathlib)
+- [x] Share text format (see `06-share-format.md`): CRC-32 per share, CRC-32 secret tag (`withTag`/`stripTag`), set id field
+- [x] Prove `decode_encode`
 
 ## Phase 4 — CLI (first usable release)
 - [ ] `split --threshold k --shares n`, `combine <files…>`
