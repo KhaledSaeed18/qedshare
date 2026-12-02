@@ -10,7 +10,7 @@ Split a secret (a password-manager master key, an SSH key, a wallet seed) into `
 **any `k` shares rebuild it** and **any `k − 1` shares reveal nothing at all** — and have the
 important guarantees checked by Lean's kernel as theorems, not just by tests.
 
-> **Status:** 🚧 Early development (Phase 1 done: GF(2⁸) field proven; CLI is a stub). Do not use for real secrets.
+> **Status:** 🚧 Early development. The verified core (field, polynomials, split/combine, share format) is done; the CLI is still a stub. Do not use for real secrets.
 
 ---
 
@@ -38,11 +38,11 @@ The theorems are about the exact code that the executable runs.
 |---|-----------|--------|
 | 1 | GF(2⁸) arithmetic satisfies the field laws | ✅ proven |
 | 2 | Constant-time multiply ≡ textbook multiply, for every input | ✅ proven |
-| 3 | `split` never emits a share at `x = 0`, and all indices are distinct | ⏳ planned |
-| 4 | Any `k` or more distinct shares from one split reconstruct the exact secret | ⏳ planned |
-| 5 | Any `k − 1` shares are equally consistent with every possible secret (perfect secrecy) | ⏳ planned |
-| 6 | Invalid parameters, duplicate shares, too few shares and `x = 0` are rejected | ⏳ planned |
-| 7 | Share encoding round-trips (`decode ∘ encode = id`) | ⏳ planned |
+| 3 | `split` never emits a share at `x = 0`, and all indices are distinct | ✅ proven |
+| 4 | Any `k` or more distinct shares from one split reconstruct the exact secret | ⏳ planned (tested; proof needs Mathlib) |
+| 5 | Any `k − 1` shares are equally consistent with every possible secret (perfect secrecy) | ✅ proven (bijection form; counting corollary planned) |
+| 6 | Invalid parameters, duplicate shares, too few shares and `x = 0` are rejected | ✅ proven |
+| 7 | Share encoding round-trips (`decode ∘ encode = id`) | ✅ proven |
 
 Full list and proof strategy: [`docs/03-theorems.md`](docs/03-theorems.md).
 
