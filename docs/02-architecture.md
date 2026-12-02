@@ -22,8 +22,8 @@ the core. This keeps `split` pure and lets theorems quantify over *all* possible
 
 ```
 .
-├── LeanShamir.lean            # library root (re-exports)
-├── LeanShamir/
+├── QedShare.lean              # library root (re-exports)
+├── QedShare/
 │   ├── Field/                 # GF(2⁸) ops + spec + proofs
 │   ├── Poly/                  # Horner, Lagrange
 │   ├── Shamir/                # Params, split, combine

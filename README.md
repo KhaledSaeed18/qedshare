@@ -1,6 +1,6 @@
-# lean-shamir
+# qedshare
 
-> Working name — final name to be decided (see `docs/05-roadmap.md`, Phase 0).
+*Pronounced "Q-E-D share". Q.E.D. is how a proof ends.*
 
 A **formally verified Shamir's Secret Sharing tool**, written in [Lean 4](https://lean-lang.org).
 
@@ -37,10 +37,10 @@ Full list and proof strategy: [`docs/03-theorems.md`](docs/03-theorems.md).
 
 ```sh
 # split a secret into 5 shares, any 3 can rebuild it
-lean-shamir split --threshold 3 --shares 5 < secret.txt
+qedshare split --threshold 3 --shares 5 < secret.txt
 
 # rebuild from any 3 shares
-lean-shamir combine share-1.txt share-3.txt share-5.txt > secret.txt
+qedshare combine share-1.txt share-3.txt share-5.txt > secret.txt
 ```
 
 ## Documentation
@@ -62,7 +62,7 @@ lean-shamir combine share-1.txt share-3.txt share-5.txt > secret.txt
 ```sh
 curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh   # installs elan
 lake build
-lake exe lean-shamir --help
+lake exe qedshare --help
 ```
 
 ## License

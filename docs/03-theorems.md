@@ -45,4 +45,4 @@ Status: ⏳ planned · 🚧 in progress · ✅ proven (no `sorry`) · ❌ droppe
 - `Lean.ofReduceBool` axiom (used by `bv_decide`).
 - Timing behaviour of compiled code (we avoid branches/tables; we do not *prove* constant time).
 
-Audit: `LeanShamir/Proofs/Axioms.lean` runs `#print axioms` on every headline theorem.
+Audit: `QedShare/Proofs/Axioms.lean` runs `#print axioms` on every headline theorem.

@@ -12,12 +12,12 @@ Status: **draft** — finalize in Phase 3.
 ## Draft layout
 
 ```
-lsh1-<setid>-<k>-<x>-<payload>-<checksum>
+qs1-<setid>-<k>-<x>-<payload>-<checksum>
 ```
 
 | Field | Size | Meaning |
 |-------|------|---------|
-| `lsh1` | — | Format tag + version |
+| `qs1` | — | Format tag + version |
 | `setid` | 4 random bytes, hex | Same for all shares of one split |
 | `k` | 1 byte | Threshold |
 | `x` | 1 byte | Share index, `1…255`, never `0` |
