@@ -80,7 +80,8 @@ e.g. `QedShare/Version.lean` with `def QedShare.version : String := "0.1.0-dev"`
 - Smoke-test the CLI with `lake exe qedshare --help` / `--version`.
 - Add a CI status badge to the top of `README.md`.
 - Later phases add: `lake test` (Phase 1), and a second job for `proofs/` with Mathlib's cache and
-  the axiom audit (Phase 5).
+  the axiom audit (Phase 5). Both exist now: see `.github/workflows/ci.yml` (jobs `build` and
+  `proofs`).
 
 ## 3. Phase 0 acceptance check
 
@@ -105,5 +106,16 @@ lake build                     # build library + CLI
 lake test                      # run tests (from Phase 1)
 lake exe qedshare --help       # run the CLI
 lake clean                     # wipe build output (.lake/)
-cd proofs && lake exe cache get && lake build   # Mathlib proofs (from Phase 2)
+cd proofs && lake exe cache get && lake build --wfail   # Mathlib proofs + axiom audit
+```
+
+The first `lake exe cache get` downloads several GB of prebuilt Mathlib files; later runs reuse
+them from `proofs/.lake/`. `proofs/` must use the same `lean-toolchain` as the root package, and
+its `lakefile.toml` pins Mathlib to the tag with the same name (`v4.36.0`). Working on a proof in
+VS Code: open the `proofs/` folder itself (not the repo root), so the editor uses that package's
+Mathlib.
+
+```sh
+# Axiom audit only (prints every headline theorem's axioms):
+cd proofs && lake env lean QedShareProofs/Axioms.lean
 ```
