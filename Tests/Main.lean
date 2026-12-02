@@ -1,4 +1,5 @@
 import Tests.Field
+import Tests.Poly
 
 /-!
 # Test driver
@@ -10,6 +11,7 @@ Run with `lake test`. Exits with the number of failed checks (0 = all passed).
 def main : IO UInt32 := do
   let mut failures := 0
   failures := failures + (← QedShare.Tests.Field.run)
+  failures := failures + (← QedShare.Tests.Poly.run)
   if failures == 0 then
     IO.println "all tests passed"
   else
