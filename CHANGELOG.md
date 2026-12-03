@@ -6,6 +6,28 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Forged-share detection.** When `combine` gets more than `k` shares, it checks that every share
+  after the first `k` lies on the polynomial rebuilt from the first `k`, and refuses otherwise.
+  Proven: with `k` genuine shares present, any changed, forged or foreign share is refused
+  (`combine_detects_forgery`), and genuine shares always pass (`combine_consistent_split`, so
+  `combine_split` is unchanged). The comparison does not stop at the first differing byte.
+- With `k + 2` or more shares, the error names the share that does not fit ("share-3.txt is the
+  odd one out"). This is a hint: always right when exactly one share is bad.
+- `scripts/forge-share.py`: the forged-share attack (linear reconstruction plus affine CRC-32), run
+  by CI against the real binary: it passes with exactly `k` shares, is refused with `k + 1`, and
+  named with `k + 2`.
+- Lagrange interpolation at any point (`interpolateAt`), proven correct
+  (`interpolateAt_correct`, `interpolateAt_node`).
+- README: a "Forged shares" section with the `k + 1` rule and why Feldman VSS was not used.
+
+### Changed
+- The roadmap no longer plans Feldman verifiable secret sharing: it needs a new primitive (a
+  prime-order group), would replace GF(2⁸), and its public `g^s` breaks perfect secrecy for
+  low-entropy secrets. The threat it addresses (a cheating dealer) does not apply here.
+- `combine` with extra shares does a little more work: about a third of a second per extra share
+  for a 1 MiB secret.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added

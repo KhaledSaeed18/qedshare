@@ -26,11 +26,14 @@ and [Threat model](README.md#threat-model). Especially relevant:
 
 - a way for `k − 1` shares to reveal anything about the secret, or for `k` valid shares to rebuild
   a wrong secret without an error;
+- a forged or changed share that `combine` accepts when it is given `k + 1` or more shares, at
+  least `k` of them genuine;
 - a mismatch between a proven theorem and what the compiled `qedshare` binary actually does;
 - secret bytes appearing in error messages, logs or files other than the requested output;
 - a flaw in the axiom audit that would let an unproven claim pass the build.
 
-Known limits that are **not** vulnerabilities (they are documented as out of scope): deliberately
-forged shares (CRC-32 is not a MAC; verifiable secret sharing is planned), timing side channels
+Known limits that are **not** vulnerabilities (they are documented as out of scope): a forged share
+when *exactly* `k` shares are combined (with `k + 1` or more, `combine` refuses it; see
+[Forged shares](README.md#forged-shares)), timing side channels
 beyond the branch-free, table-free arithmetic, a compromised OS or RNG, and the secret staying in
 memory after the process exits.
