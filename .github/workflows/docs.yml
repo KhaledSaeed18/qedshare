@@ -1,0 +1,77 @@
+name: API docs
+
+# Builds the doc-gen4 HTML docs for the root package (libraries QedShare and QedShareCli) from the
+# nested `docbuild/` package and publishes them to GitHub Pages. See docs/07-development.md §5.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "QedShare/**"
+      - "QedShare.lean"
+      - "QedShareCli/**"
+      - "QedShareCli.lean"
+      - "lakefile.toml"
+      - "lean-toolchain"
+      - "docbuild/**"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a newer push does not cancel a deployment already in progress.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build docs (doc-gen4)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Only installs elan + the pinned toolchain; the build step below does the real work.
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: docbuild
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-github-cache: false
+
+      # doc-gen4 itself and the Lean core docs (Init, Std, Lean, Lake) only change with the
+      # toolchain, so cache them. Lake rebuilds whatever is out of date (our own modules).
+      - uses: actions/cache@v6
+        with:
+          path: |
+            .lake/packages
+            docbuild/.lake
+          key: docs-${{ hashFiles('lean-toolchain', 'docbuild/lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: |
+            docs-${{ hashFiles('lean-toolchain', 'docbuild/lake-manifest.json') }}-
+
+      - name: Build docs
+        working-directory: docbuild
+        run: lake build QedShare:docs QedShareCli:docs
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docbuild/.lake/build/doc
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
