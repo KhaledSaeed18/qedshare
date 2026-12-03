@@ -13,6 +13,10 @@ computed once and reused for every byte of the secret.
 
 Correctness of this formula is `interpolate_correct`, proved in the `proofs/` package with
 Mathlib (ADR 0004).
+
+`interpolateAt z` is the same at any point `z`: `wᵢ(z) = Π_{j ≠ i} (z − xⱼ) / (xᵢ − xⱼ)`.
+`combine` uses it to check that extra shares lie on the polynomial rebuilt from the first `k`
+(ADR 0008).
 -/
 
 namespace QedShare
@@ -43,6 +47,21 @@ def dot (ws ys : List GF256) : GF256 :=
 /-- The value at `0` of the polynomial through `(xᵢ, yᵢ)`, by Lagrange interpolation. -/
 def interpolateAtZero (xs ys : List GF256) : GF256 :=
   dot (lagrangeWeights xs) ys
+
+/-- The Lagrange weight at `z` of point number `i` among the points `xs`:
+`wᵢ(z) = Π_{j ≠ i} (z + xⱼ) / (xᵢ + xⱼ)`. As in `weight`, the test `j = i` is on public
+indices. -/
+def weightAt (z : GF256) (xs : List GF256) (i : Nat) : GF256 :=
+  prodList ((List.range xs.length).map fun j =>
+    if j = i then 1 else (z + xs.getD j 0) * inv (xs.getD i 0 + xs.getD j 0))
+
+/-- The Lagrange weights at `z` for the points `xs`, one per point. -/
+def lagrangeWeightsAt (z : GF256) (xs : List GF256) : List GF256 :=
+  (List.range xs.length).map (weightAt z xs)
+
+/-- The value at `z` of the polynomial through `(xᵢ, yᵢ)`, by Lagrange interpolation. -/
+def interpolateAt (z : GF256) (xs ys : List GF256) : GF256 :=
+  dot (lagrangeWeightsAt z xs) ys
 
 end Poly
 end QedShare

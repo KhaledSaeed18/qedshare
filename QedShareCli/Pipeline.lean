@@ -123,6 +123,8 @@ def describeCombineError : CombineError → String
   | .zeroIndex => "a share has index 0, which qedshare never produces"
   | .duplicateIndex => "the same share was given twice"
   | .lengthMismatch => "the shares have different lengths (they are not from the same split)"
+  | .inconsistent =>
+    "the shares do not all fit together: at least one of them is wrong or forged"
 
 /-- Rebuild the secret from labelled share strings (`label` names the file or line in errors). -/
 def recoverSecret (inputs : List (String × String)) : Except String (List UInt8) := do
