@@ -1,0 +1,78 @@
+<!--
+  Landing page of the API docs. `postprocess.py` puts this in place of doc-gen4's default
+  "Welcome to the documentation page" and fills in the placeholders:
+    {{VERSION}}            the version from QedShare/Version.lean
+    {{COMMIT}}, {{SHORT}}  the commit being built
+    {{REPO}}               the GitHub repository URL
+    {{DOC:Full.Name}}      link to the declaration's API-docs page (the build fails if it is missing)
+    {{SRC:path:name}}      link to `theorem name` in `path` on GitHub, at this commit (same)
+-->
+<a id="top"></a>
+<style>
+  .landing-table { overflow-x: auto; }
+  .landing-table table { border-collapse: collapse; margin: 0.5em 0 1.2em; }
+  .landing-table th, .landing-table td { padding: 0.4em 0.8em; text-align: left; vertical-align: top;
+    border-bottom: 1px solid rgba(127, 127, 127, 0.3); }
+</style>
+<h1>qedshare API docs</h1>
+<p>
+  <strong>qedshare</strong> is Shamir's Secret Sharing over GF(2⁸), written in Lean 4, with the
+  important guarantees proven as theorems. Split a secret into <code>n</code> shares: any
+  <code>k</code> rebuild it, any <code>k − 1</code> reveal nothing.
+</p>
+<p>
+  These pages document every definition and theorem of version <strong>{{VERSION}}</strong>
+  (commit <a href="{{REPO}}/tree/{{COMMIT}}"><code>{{SHORT}}</code></a>), each with its exact
+  statement, a plain-English explanation and a link to its source.
+  For installation, usage and the threat model, see the
+  <a href="{{REPO}}#readme">README</a>.
+  <a href="{{REPO}}">GitHub</a> ·
+  <a href="{{REPO}}/releases">Releases</a> ·
+  <a href="{{REPO}}/blob/main/CHANGELOG.md">Changelog</a>
+</p>
+<p>
+  <strong>Status:</strong> early development, not audited. Do not use it for real secrets yet.
+</p>
+
+<h2>Start here</h2>
+<div class="landing-table"><table>
+  <thead><tr><th>Module</th><th>What it contains</th></tr></thead>
+  <tbody>
+    <tr><td><a href="./QedShare/Field/GF256.html">QedShare.Field</a></td><td>GF(2⁸): the <code>GF256</code> type, constant-time multiply and inverse, field laws</td></tr>
+    <tr><td><a href="./QedShare/Poly/Basic.html">QedShare.Poly</a></td><td>Polynomials as coefficient lists, Horner evaluation, Lagrange interpolation</td></tr>
+    <tr><td><a href="./QedShare/Shamir/Split.html">QedShare.Shamir.Split</a></td><td><code>split</code>: one random polynomial per secret byte, evaluated at <code>x = 1 … n</code></td></tr>
+    <tr><td><a href="./QedShare/Shamir/Combine.html">QedShare.Shamir.Combine</a></td><td><code>combine</code>: checks, consistency of extra shares, interpolation at 0</td></tr>
+    <tr><td><a href="./QedShare/Shamir/Secrecy.html">QedShare.Shamir.Secrecy</a></td><td>Perfect secrecy: <code>k − 1</code> shares reveal nothing</td></tr>
+    <tr><td><a href="./QedShare/Encoding/Format.html">QedShare.Encoding</a></td><td>CRC-32, hex, the <code>qs1</code> share format, word shares</td></tr>
+    <tr><td><a href="./QedShareCli/Pipeline.html">QedShareCli</a></td><td>The command-line tool: arguments, files, OS randomness</td></tr>
+  </tbody>
+</table></div>
+
+<h2>Headline theorems</h2>
+<div class="landing-table"><table>
+  <thead><tr><th>Guarantee</th><th>Theorem</th></tr></thead>
+  <tbody>
+    <tr><td>GF(2⁸) satisfies the field laws</td><td><a href="{{DOC:QedShare.GF256.mul_assoc}}">mul_assoc</a>, <a href="{{DOC:QedShare.GF256.mul_add}}">mul_add</a>, <a href="{{DOC:QedShare.GF256.mul_inv}}">mul_inv</a>, …</td></tr>
+    <tr><td>Constant-time multiply equals textbook multiply, for every input</td><td><a href="{{DOC:QedShare.GF256.mul_eq_mulSpec}}">mul_eq_mulSpec</a></td></tr>
+    <tr><td><code>split</code> never makes a share at <code>x = 0</code>; indices are distinct</td><td><a href="{{DOC:QedShare.Shamir.split_no_zero_index}}">split_no_zero_index</a>, <a href="{{DOC:QedShare.Shamir.split_distinct_indices}}">split_distinct_indices</a></td></tr>
+    <tr><td>Any <code>k</code> or more shares of one split rebuild the exact secret</td><td><a href="{{SRC:proofs/QedShareProofs/CombineSplit.lean:combine_split}}">combine_split</a> ¹</td></tr>
+    <tr><td>Any <code>k − 1</code> shares are equally consistent with every secret (perfect secrecy)</td><td><a href="{{DOC:QedShare.Shamir.perfect_secrecy}}">perfect_secrecy</a>, <a href="{{SRC:proofs/QedShareProofs/SecrecyCard.lean:perfect_secrecy_card}}">perfect_secrecy_card</a> ¹</td></tr>
+    <tr><td>Bad parameters, duplicates, too few shares and <code>x = 0</code> are rejected</td><td><a href="{{DOC:QedShare.Shamir.Params.mk?_isSome_iff}}">Params.mk?_isSome_iff</a>, <a href="{{DOC:QedShare.Shamir.combine_rejects_duplicates}}">combine_rejects_duplicates</a>, <a href="{{DOC:QedShare.Shamir.combine_rejects_too_few}}">combine_rejects_too_few</a>, <a href="{{DOC:QedShare.Shamir.combine_rejects_zero_index}}">combine_rejects_zero_index</a></td></tr>
+    <tr><td>With <code>k</code> genuine shares present, any forged or changed share is refused</td><td><a href="{{SRC:proofs/QedShareProofs/Forgery.lean:combine_detects_forgery}}">combine_detects_forgery</a> ¹, <a href="{{SRC:proofs/QedShareProofs/CombineSplit.lean:combine_consistent_split}}">combine_consistent_split</a> ¹, <a href="{{DOC:QedShare.Shamir.combine_rejects_inconsistent}}">combine_rejects_inconsistent</a></td></tr>
+    <tr><td>Hex shares round-trip</td><td><a href="{{DOC:QedShare.Encoding.decode_encode}}">Encoding.decode_encode</a>, <a href="{{DOC:QedShare.Encoding.stripTag_withTag}}">stripTag_withTag</a></td></tr>
+    <tr><td>Word shares round-trip</td><td><a href="{{DOC:QedShare.Mnemonic.decode_encode}}">Mnemonic.decode_encode</a>, <a href="{{DOC:QedShare.Bits.unpack_pack}}">Bits.unpack_pack</a></td></tr>
+    <tr><td>The word list: 2048 distinct words, 4 letters identify a word</td><td><a href="{{DOC:QedShare.Wordlist.words_injective}}">words_injective</a>, <a href="{{DOC:QedShare.Wordlist.prefix_unique}}">prefix_unique</a></td></tr>
+  </tbody>
+</table></div>
+<p>
+  ¹ These theorems use Mathlib, so they live in the separate
+  <a href="{{REPO}}/tree/{{COMMIT}}/proofs"><code>proofs/</code></a> package and the links go to
+  their source on GitHub. Documenting <code>proofs/</code> here would pull in all of Mathlib.
+  Every headline theorem's axioms are checked in CI by
+  <a href="{{REPO}}/blob/{{COMMIT}}/proofs/QedShareProofs/Axioms.lean">Axioms.lean</a>; see
+  <a href="{{REPO}}#what-you-have-to-trust">What you have to trust</a>.
+</p>
+<p>
+  Built with Lean 4 {{LEAN}} and doc-gen4. The library list on the left also contains Lean's own
+  <code>Init</code>, <code>Std</code>, <code>Lean</code> and <code>Lake</code>, which qedshare's pages link to.
+</p>
