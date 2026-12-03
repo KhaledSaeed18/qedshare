@@ -58,6 +58,10 @@ exact code the executable runs, not just tests.
   cannot hide.
 - **Proven careful.** No share at `x = 0`, distinct indices, and rejection of duplicates, too few
   shares and `x = 0`.
+- **Catches forged shares.** Give `combine` one share more than needed, and a shareholder who
+  forged or changed their share is refused, for every possible forgery
+  (`combine_detects_forgery`). With two or more extra shares, it also names the share that does not
+  fit.
 - **Constant-time-style arithmetic.** GF(2⁸) multiply with no branches and no table lookups on
   secret data, proven equal to the textbook multiply on all 65,536 inputs.
 - **Two share forms.** Compact hex (`qs1-…`) for copy-paste, or **words** for writing on paper,
@@ -155,9 +159,14 @@ qedshare convert --hex shares/share-2.txt                               # words 
 | Limit | Value |
 |-------|-------|
 | Threshold and share count | `2 ≤ k ≤ n ≤ 255` |
-| Secret size | up to **1 MiB** (a 1 MiB split or combine takes well under a second) |
+| Secret size | up to **1 MiB** (a 1 MiB split, or combine from `k` shares, takes well under a second; each extra share adds about a third of a second) |
 | Secret size for word shares | up to **251 bytes** |
 | Exit codes | `0` success · `1` error (unreadable input, rejected shares) · `2` bad usage |
+
+> [!TIP]
+> **Bring one share more than you need.** With `k + 1` or more shares, `combine` checks that they
+> all fit together and refuses a forged or wrong share (see [Threat model](#threat-model)). With
+> exactly `k` shares there is nothing to check against.
 
 > [!TIP]
 > Shamir sharing is meant for keys and passwords. To protect a large file, encrypt it with a
@@ -217,12 +226,13 @@ flowchart LR
 | 7 | Hex share encoding round-trips (`decode ∘ encode = id`) | `Encoding.decode_encode`, `stripTag_withTag` | ✅ proven |
 | 8 | Word share encoding round-trips, for every share with a payload of at most 255 bytes | `Mnemonic.decode_encode` (with `Bits.unpack_pack`) | ✅ proven |
 | 9 | The word list has 2048 distinct words, none empty or containing whitespace; `lookup` maps each word back to its position, and no two words share their first 4 letters | `Wordlist.size_words`, `words_injective`, `words_wellFormed`, `lookup_getElem`, `prefix_unique` | ✅ proven |
+| 10 | Given `k` genuine shares of a split (distinct indices) plus **any** share that is not the split's share at its own index (changed, forged or foreign), `combine` refuses; genuine shares always pass this check | `Shamir.combine_detects_forgery`, `combine_consistent_split`, `combine_rejects_inconsistent` (from `Poly.interpolateAt_correct`) | ✅ proven |
 
 All names are in the `QedShare` namespace. Each one is in the
 [API docs](https://khaledsaeed18.github.io/qedshare/) with its exact statement, a plain-English
-doc comment and a link to its source. (`combine_split`, `interpolate_correct` and
-`perfect_secrecy_card` need Mathlib, so they live in [`proofs/`](proofs/), which the API docs do
-not cover.) CI also checks that the word list is byte-for-byte the official BIP-39 English list
+doc comment and a link to its source. (`combine_split`, `combine_detects_forgery`,
+`combine_consistent_split`, the interpolation theorems and `perfect_secrecy_card` need Mathlib, so
+they live in [`proofs/`](proofs/), which the API docs do not cover.) CI also checks that the word list is byte-for-byte the official BIP-39 English list
 (SHA-256 `2f5eed53…3b24dbda`).
 
 How the headline theorems build on each other:
@@ -232,9 +242,13 @@ flowchart BT
     mulspec["mul_eq_mulSpec<br/>fast multiply = textbook"] --> laws["field laws<br/>add/mul comm, assoc, distrib, inverse"]
     laws --> field["GF256 is a Mathlib Field<br/>(proofs/)"]
     field --> bridge["toPoly: our Horner eval =<br/>Mathlib polynomial eval"]
-    bridge --> interp["interpolate_correct<br/>Mathlib's Lagrange"]
-    interp --> cs["combine_split<br/>correctness"]
+    bridge --> interp["interpolate_correct, interpolateAt_correct<br/>Mathlib's Lagrange"]
+    interp --> cons["combine_consistent_split<br/>genuine shares fit"]
+    cons --> cs["combine_split<br/>correctness"]
+    interp --> cs
     split["split_no_zero_index<br/>split_distinct_indices"] --> cs
+    interp --> forge["combine_detects_forgery<br/>forged share refused"]
+    uniq["Mathlib: two polynomials of degree < k<br/>agreeing on k points are equal"] --> forge
     laws --> van["eval_vanishing<br/>g(0) = 1, g(t) = 0 on T"]
     van --> ps["perfect_secrecy<br/>bijection on randomness"]
     ps --> psc["perfect_secrecy_card<br/>equal counts"]
@@ -257,8 +271,21 @@ would not satisfy it.
 
 </details>
 
-**Not proven:** the CLI glue (argument parsing, files, stdin/stdout), which is covered by 290
-tests and an end-to-end run in CI; and timing side channels (the arithmetic is branch-free and
+<details>
+<summary><b>Forgery detection, in one paragraph</b></summary>
+
+Suppose `combine` accepted. Then every given share lies on the polynomial `Q` rebuilt from the
+first `k` of them: the first `k` trivially, the rest because the consistency check passed. The `k`
+genuine shares also lie on the split's polynomial `P`. Both have degree `< k` and agree on `k`
+distinct points, so `P = Q`. Hence every given share, including the forged one, is exactly the
+genuine share at its index, which contradicts it being forged. No probability and no hardness
+assumption is involved. The condition is that `k` genuine shares are present, so with exactly `k`
+shares a forgery cannot be detected.
+
+</details>
+
+**Not proven:** the CLI glue (argument parsing, files, stdin/stdout, naming the odd share out),
+which is covered by 368 tests and an end-to-end run in CI; and timing side channels (the arithmetic is branch-free and
 table-free, but constant time is not proven).
 
 ## What you have to trust
@@ -287,6 +314,7 @@ the kernel checks itself and which adds no axiom.
 |----------|---------|
 | Holds up to `k − 1` shares | Perfect secrecy (`perfect_secrecy`, `perfect_secrecy_card`) |
 | Supplies a corrupted or mistyped share | Per-share CRC-32 rejects it before combining (catches accidents, not attacks) |
+| Forges or changes their own share on purpose | With `k + 1` or more shares: refused, for every forgery (`combine_detects_forgery`), and named when `k + 2` or more are given. With exactly `k` shares: **not detected** (see below) |
 | Mixes shares from two different splits | Random set id in every share; a mismatch is rejected |
 | Supplies duplicate shares, too few shares, or `x = 0` | `combine_rejects_duplicates`, `combine_rejects_too_few`, `combine_rejects_zero_index` |
 | A wrong share set gets past the checks above | CRC-32 tag over the secret, split together with it, is checked after combining |
@@ -307,7 +335,9 @@ flowchart TD
     set -- no --> rej
     set -- yes --> cnt{"at least k shares, distinct x,<br/>no x = 0, equal lengths?"}
     cnt -- no --> rej
-    cnt -- yes --> lag["Lagrange interpolation at x = 0"]
+    cnt -- yes --> fit{"shares after the first k<br/>fit the first k?"}
+    fit -- no --> odd(["reject, and name the odd share out<br/>if k + 2 or more were given: exit 1"])
+    fit -- yes --> lag["Lagrange interpolation at x = 0"]
     lag --> tag{"tag = CRC-32(secret)?"}
     tag -- no --> rej
     tag -- yes --> ok(["write the secret: exit 0"])
@@ -317,8 +347,45 @@ Only the secret bytes, the random coefficients and the share payloads are secret
 `k`, `n`, the set id and the checksums are public, so `inv` (applied only to share indices) does not
 need to be constant-time (it is anyway).
 
-**Out of scope:** shareholders who deliberately forge valid-looking shares (CRC-32 is not a MAC;
-this needs verifiable secret sharing, e.g. Feldman, planned for v2); a compromised OS, RNG,
+### Forged shares
+
+A shareholder can change their own share so that `combine` returns a different secret of their
+choice, without ever seeing the secret: reconstruction is linear and CRC-32 is affine, so they can
+compute the change and fix up every checksum. [`scripts/forge-share.py`](scripts/forge-share.py)
+does exactly this, and CI runs it against the real binary on every push:
+
+| Shares given to `combine` | Result |
+|---------------------------|--------|
+| exactly `k` (forged one included) | the forged secret is returned: **not detectable** |
+| `k + 1` | refused: "at least one of them is wrong or forged" |
+| `k + 2` or more | refused, and the forged share is named as the odd one out |
+
+So **bring at least one share more than the threshold** whenever you combine. The refusal is a
+theorem, and it holds whenever at least `k` of the given shares are genuine. Naming the share is a
+hint: it is always right when exactly one share is bad, but cheaters working together, with few
+genuine shares present, can make it name nothing or the wrong share.
+
+<details>
+<summary><b>Why not Feldman verifiable secret sharing?</b></summary>
+
+Feldman VSS publishes `g^{aⱼ}` for every polynomial coefficient in a prime-order group, so each
+shareholder can check their share. It was the original plan, and it was dropped:
+
+- It needs a new cryptographic primitive (a prime-order group: big modular exponentiation or an
+  elliptic curve), which is out of scope here and would be the riskiest code in the project.
+- Its coefficients live in `ℤ_q`, not GF(2⁸), so the core and most proofs would be redone.
+- `g^s` is public, so anyone with one share can brute-force a low-entropy secret such as a
+  password. Perfect secrecy would no longer hold.
+- It protects shareholders from a cheating *dealer*. In qedshare, the dealer is you, running
+  `split` on your own machine.
+
+The consistency check above handles cheating shareholders with only GF(2⁸) arithmetic, and keeps
+perfect secrecy. Detecting forgery with exactly `k` shares (an algebraic manipulation detection
+code over a larger field) is a possible future step.
+
+</details>
+
+**Out of scope:** forged shares when exactly `k` shares are combined (above); a compromised OS, RNG,
 compiler or machine; the secret staying in memory or swap after exit; physical side channels.
 
 ## Share format
@@ -386,6 +453,9 @@ flowchart LR
 - **Pure core, thin IO shell.** `QedShare/` has no `IO`. Randomness is an *argument* to `split`,
   so theorems can quantify over every possible random choice. Only `QedShareCli/` reads files,
   stdin and the OS RNG. Layers import one way only: `Field → Poly → Shamir → Encoding → QedShareCli`.
+- **Consistency instead of commitments.** Extra shares are checked against the polynomial
+  rebuilt from the first `k`, with Lagrange interpolation at each extra share's index
+  (`interpolateAt`), and compared without stopping at the first difference (`sameBytes`).
 - **Spec next to implementation.** The constant-time multiply sits next to a readable textbook
   version (`mulSpec`), with a theorem that they agree on all 65,536 inputs.
 - **Fast paths proved equal to the spec (`@[csimp]`).** The definitions the proofs talk about are
@@ -416,6 +486,7 @@ QedShareCli/         IO shell: argument parsing, files, stdin/stdout, OS randomn
 Tests/               known-answer, round-trip and negative tests (`lake test`)
 proofs/              separate package with Mathlib: combine_split, perfect_secrecy_card, axiom audit
 docbuild/            separate package that runs doc-gen4 for the API docs
+scripts/             forge-share.py: the forged-share attack from the threat model (used by CI)
 .github/workflows/   CI (build, tests, end-to-end, proofs) and API docs deployment
 ```
 
@@ -427,7 +498,7 @@ docbuild/            separate package that runs doc-gen4 for the API docs
 |---------|--------------|
 | `lake build --wfail` | Library and CLI; every warning (including `sorry`) is an error |
 | `lake exe qedshare --help` | Run the CLI |
-| `lake test` | 290 known-answer, round-trip and negative tests |
+| `lake test` | 368 known-answer, round-trip, negative and forgery tests |
 | `cd proofs && lake exe cache get && lake build --wfail` | Mathlib proofs and the axiom audit (slow the first time) |
 | `cd docbuild && lake build QedShare:docs QedShareCli:docs` | API docs into `docbuild/.lake/build/doc` |
 
@@ -437,7 +508,8 @@ and `docbuild/`). On every push, CI:
 1. builds the root package with `--wfail` and runs the tests;
 2. checks the word list against the official BIP-39 SHA-256;
 3. runs an end-to-end script: hex and word round trips, mixed forms, `convert` both ways, the
-   1 MiB limit, and rejection of too few, damaged, mistyped and binary input;
+   1 MiB limit, rejection of too few, damaged, mistyped and binary input, and the forged share
+   (passes with `k`, refused with `k + 1`, named with `k + 2`);
 4. builds `proofs/`, including the axiom audit;
 5. rebuilds the API docs and publishes them to GitHub Pages.
 
