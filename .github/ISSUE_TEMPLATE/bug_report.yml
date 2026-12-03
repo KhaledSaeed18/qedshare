@@ -15,7 +15,7 @@ body:
     attributes:
       label: Version
       description: The output of `qedshare --version`, or the commit you built.
-      placeholder: qedshare 0.7.0
+      placeholder: qedshare 0.8.0
     validations:
       required: true
   - type: input
