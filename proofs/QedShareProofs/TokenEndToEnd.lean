@@ -295,7 +295,7 @@ set_option maxHeartbeats 1000000 in
 case condition.** Take any secret `s`, forgers who hold the shares at the indices `T` (at most
 `k − 1`, nonzero) with their tokens and turn them into any shares with tokens
 `adv (shares at T)`, and honest shares at the indices `H` (at least one, none in `T`), all given
-to `combine` together. Count the random choices `(x, G, r)` (the AMD key, the token polynomial
+to `combine` together, the honest shares first. Count the random choices `(x, G, r)` (the AMD key, the token polynomial
 with `k` coefficients, and valid split randomness for `E = encode s G x`) for which `combine`
 accepts, the AMD tag and every token pass, but the rebuilt bytes differ from `E`. That count is
 at most `D + 2` times the number of `(G, r)`. With `x` uniform over the `2¹²⁸` keys, the

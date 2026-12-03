@@ -24,7 +24,7 @@ and output are the same for every `x`, and the rebuilt bytes are `a·E + Δ` wit
 **When `a ≠ 0`.**
 * One honest share: `a = w_h·g(h)`, a product of nonzero factors (`coef_ne_zero_single`).
 * Every forged index in `T`: `a = Σ_{all given z} w_z·g(z) = g(0) = 1`, because `g = 0` at the
-  forged indices and Lagrange interpolation is exact (`coef_eq_one_of_mem`).
+  forged indices and Lagrange interpolation is exact (`coef_eq_one`).
 
 Otherwise `a = 0` is possible, and then no tag helps (README, "Forged shares": the gap).
 

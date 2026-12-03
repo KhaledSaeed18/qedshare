@@ -1,7 +1,7 @@
 import QedShare.Encoding.Amd
 
 /-!
-# Share tokens (share format `qs3`, ADR 0010)
+# Share tokens (share format `qs3`)
 
 The AMD tag (`Amd.lean`) checks the rebuilt bytes. That is not enough with exactly `k` shares:
 forgers who hold `k − 1` shares can hand in a share under a new index chosen so that the honest
@@ -19,7 +19,7 @@ share is also checked **on its own**:
 Forgers holding `k − 1` shares know `G` at `k − 1` points, so `G(z)` at any other index is
 uniformly random to them. Whatever they do, either an honest token or a forged one has to be
 guessed, or they only use indices they hold, and then the AMD tag catches the change. The proof
-is `combine_detects_forgery_whp` in `proofs/`.
+is `combine_detects_forgery_tok` in `proofs/`.
 -/
 
 namespace QedShare
