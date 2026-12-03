@@ -1,0 +1,17 @@
+# Builds the HTML API docs with doc-gen4 (published to GitHub Pages by .github/workflows/docs.yml).
+# A separate package so that the root package `qedshare` gains no dependency (ADR 0004).
+# Usage, from this directory: lake build QedShare:docs Cli:docs
+name = "docbuild"
+reservoir = false
+version = "0.1.0"
+packagesDir = "../.lake/packages"
+
+[[require]]
+scope = "leanprover"
+name = "doc-gen4"
+# Keep in step with `lean-toolchain` (same tag as the Lean version).
+rev = "v4.36.0"
+
+[[require]]
+name = "qedshare"
+path = "../"
