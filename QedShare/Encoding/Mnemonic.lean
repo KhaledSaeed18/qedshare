@@ -5,17 +5,18 @@ import QedShare.Encoding.Bits
 /-!
 # Word shares
 
-The word form of a share: the same record as the `qs1` hex form, written as BIP-39 English words
+The word form of a share: the same record as the `qs1`/`qs2` hex form, written as BIP-39 English words
 so it is easier to write on paper and read aloud ([README: Share format](https://github.com/KhaledSaeed18/qedshare#share-format)).
 
 ```
-bytes = 1 ‖ setid(4) ‖ k(1) ‖ x(1) ‖ len(1) ‖ payload(len) ‖ crc32(4)
+bytes = version(1) ‖ setid(4) ‖ k(1) ‖ x(1) ‖ len(1) ‖ payload(len) ‖ crc32(4)
 words = the bytes in 11-bit groups (`Bits.pack`), each group as a word, separated by spaces
 ```
 
-`crc32` is the CRC-32 of all bytes before it (accident detection only, as in `qs1`). The one-byte
-`len` limits word shares to payloads of at most 255 bytes, i.e. secrets of at most 251 bytes
-(the payload also carries the 4-byte secret tag).
+`version` is 1 for the `qs1` record (CRC-32 secret tag) and 2 for `qs2` (AMD tag). `crc32` is the
+CRC-32 of all bytes before it (accident detection only, as in the hex form). The one-byte `len`
+limits word shares to payloads of at most 255 bytes, i.e. secrets of at most 251 bytes in
+version 1 (4-byte tag) and 223 bytes in version 2 (32-byte tag).
 
 Decoding accepts any whitespace between words, upper case and 4-letter abbreviations
 (`Wordlist.lookup`), and checks, in order: every word is known, the version, the payload length,
@@ -32,12 +33,22 @@ namespace Mnemonic
 
 open Encoding Shamir
 
-/-- Version number of this word format. -/
-def version : UInt8 := 1
+/-- Version byte of the word format: 1 for `qs1` records, 2 for `qs2`. -/
+def version : Fmt → UInt8
+  | .v1 => 1
+  | .v2 => 2
 
-/-- Everything the checksum covers: `1 ‖ setid ‖ k ‖ x ‖ len ‖ payload`. -/
+/-- Read the version byte. -/
+def fmtOfVersion (v : UInt8) : Option Fmt :=
+  if v = 1 then some .v1 else if v = 2 then some .v2 else none
+
+/-- Reading a written version byte gives its format. -/
+theorem fmtOfVersion_version (f : Fmt) : fmtOfVersion (version f) = some f := by
+  cases f <;> decide
+
+/-- Everything the checksum covers: `version ‖ setid ‖ k ‖ x ‖ len ‖ payload`. -/
 def body (r : ShareRecord) : List UInt8 :=
-  version :: (Crc32.toBytes r.setId ++
+  version r.fmt :: (Crc32.toBytes r.setId ++
     r.k :: r.share.x.val :: r.share.ys.length.toUInt8 :: r.share.ys.map (·.val))
 
 /-- All bytes of the word form: the body followed by its CRC-32. -/
@@ -118,7 +129,7 @@ inductive DecodeError where
   | unknownWord (pos : Nat)
   /-- Too few or too many words, or the length field does not fit. -/
   | badLength
-  /-- The version number is not 1. -/
+  /-- The version number is neither 1 nor 2. -/
   | badVersion
   /-- The words are not exactly what encoding the decoded bytes gives (e.g. wrong padding). -/
   | notCanonical
@@ -141,13 +152,14 @@ def setIdOf (s0 s1 s2 s3 : UInt8) : UInt32 := (fromBytes4 [s0, s1, s2, s3]).getD
 def decodeNums (ns : List Nat) : Except DecodeError ShareRecord :=
   match Bits.unpack (11 * ns.length / 8) ns with
   | v :: s0 :: s1 :: s2 :: s3 :: k :: x :: len :: rest =>
-    if v ≠ version then .error .badVersion
-    else
+    match fmtOfVersion v with
+    | none => .error .badVersion
+    | some f =>
       let payload := rest.take len.toNat
       let crcBytes := (rest.drop len.toNat).take 4
       if payload.length ≠ len.toNat ∨ crcBytes.length ≠ 4 then .error .badLength
       else
-        let r : ShareRecord := ⟨setIdOf s0 s1 s2 s3, k, ⟨⟨x⟩, payload.map GF256.mk⟩⟩
+        let r : ShareRecord := ⟨setIdOf s0 s1 s2 s3, k, ⟨⟨x⟩, payload.map GF256.mk⟩, f⟩
         if Bits.pack (body r ++ crcBytes) ≠ ns then .error .notCanonical
         else if crcBytes ≠ Crc32.toBytes (Crc32.crc32 (body r)) then .error .badChecksum
         else .ok r
@@ -206,7 +218,7 @@ theorem decodeNums_pack (r : ShareRecord) (hlen : r.share.ys.length ≤ 255) :
   rw [hextra, bytes]
   have hCl : (Crc32.toBytes (Crc32.crc32 (body r))).length = 4 := rfl
   generalize hC : Crc32.toBytes (Crc32.crc32 (body r)) = C at hCl
-  have hbody : body r = version :: (r.setId >>> 24).toUInt8 :: (r.setId >>> 16).toUInt8 ::
+  have hbody : body r = version r.fmt :: (r.setId >>> 24).toUInt8 :: (r.setId >>> 16).toUInt8 ::
       (r.setId >>> 8).toUInt8 :: r.setId.toUInt8 :: r.k :: r.share.x.val ::
       r.share.ys.length.toUInt8 :: r.share.ys.map (·.val) := rfl
   rw [hbody]
@@ -216,9 +228,9 @@ theorem decodeNums_pack (r : ShareRecord) (hlen : r.share.ys.length ≤ 255) :
   have hD : List.take 4 (List.drop r.share.ys.length
       (List.map (fun x => x.val) r.share.ys ++ (C ++ extra))) = C := by
     rw [List.drop_left' (by simp), List.take_left' hCl]
-  have hr : (⟨r.setId, r.k, ⟨⟨r.share.x.val⟩, r.share.ys⟩⟩ : ShareRecord) = r := rfl
+  have hr : (⟨r.setId, r.k, ⟨⟨r.share.x.val⟩, r.share.ys⟩, r.fmt⟩ : ShareRecord) = r := rfl
   rw [hl, hP, hD]
-  simp only [setIdOf_toBytes, map_mk_val, hr, hC, List.length_map, hCl]
+  simp only [fmtOfVersion_version, setIdOf_toBytes, map_mk_val, hr, hC, List.length_map, hCl]
   rw [hbody]
   simp
 

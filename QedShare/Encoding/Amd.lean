@@ -84,6 +84,42 @@ def blocks (s : List GF256) : List GF2_128 :=
   (List.range ((s.length + 15) / 16)).map fun i =>
     ByteCoords.ofBytes ((s.drop (16 * i)).take 16)
 
+/-- Loop for `blocksTR`: `acc` holds the blocks so far. -/
+def blocksLoop : List GF256 → Array GF2_128 → List GF2_128
+  | [], acc => acc.toList
+  | b :: l, acc => blocksLoop ((b :: l).drop 16) (acc.push (ByteCoords.ofBytes ((b :: l).take 16)))
+termination_by l => l.length
+decreasing_by simp only [List.length_drop, List.length_cons]; omega
+
+/-- `blocks` in linear time (`blocks` itself drops `16·i` bytes for every block `i`). -/
+def blocksTR (s : List GF256) : List GF2_128 := blocksLoop s #[]
+
+/-- A non-empty list: its first block, then the blocks of the rest. -/
+theorem blocks_cons_of_ne_nil (l : List GF256) (h : l ≠ []) :
+    blocks l = ByteCoords.ofBytes (l.take 16) :: blocks (l.drop 16) := by
+  have hl : l.length ≠ 0 := by simpa using h
+  have hn : (l.length + 15) / 16 = ((l.length - 16) + 15) / 16 + 1 := by omega
+  rw [blocks, blocks, List.length_drop, hn, List.range_succ_eq_map, List.map_cons, List.map_map]
+  simp only [List.cons.injEq, Nat.mul_zero, List.drop_zero, List.drop_drop,
+    true_and]
+  refine List.map_congr_left fun i _ => ?_
+  simp only [Function.comp_apply]
+  rw [show 16 * (i + 1) = 16 + 16 * i by omega]
+
+/-- The loop computes `blocks`, after the blocks already collected. -/
+theorem blocksLoop_eq : ∀ (l : List GF256) (acc : Array GF2_128),
+    blocksLoop l acc = acc.toList ++ blocks l
+  | [], acc => by simp [blocksLoop, blocks]
+  | b :: l, acc => by
+    rw [blocksLoop, blocksLoop_eq, blocks_cons_of_ne_nil (b :: l) (by simp)]
+    simp
+termination_by l => l.length
+decreasing_by simp only [List.length_drop, List.length_cons]; omega
+
+/-- The compiler uses the linear loop in place of `blocks`. -/
+@[csimp] theorem blocks_eq_blocksTR : @blocks = @blocksTR := by
+  funext s; simp [blocksTR, blocksLoop_eq]
+
 /-- `x^n * acc`, with a loop (no deep recursion for large `n`). -/
 def powAcc (x : GF2_128) : Nat → GF2_128 → GF2_128
   | 0, acc => acc

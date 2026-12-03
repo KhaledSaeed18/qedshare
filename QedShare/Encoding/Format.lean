@@ -3,22 +3,27 @@ import QedShare.Encoding.Crc32
 import QedShare.Encoding.Hex
 
 /-!
-# Share text format `qs1`
+# Share text formats `qs1` and `qs2`
 
 ```
 qs1-<setid>-<k>-<x>-<payload>-<checksum>
+qs2-<setid>-<k>-<x>-<payload>-<checksum>
 ```
 
 All fields are lowercase hex ([README: Share format](https://github.com/KhaledSaeed18/qedshare#share-format)):
 
 | Field      | Bytes      | Meaning                                                |
 |------------|------------|--------------------------------------------------------|
-| `qs1`      | —          | Format tag and version                                 |
+| `qs1`/`qs2` | —         | Format tag and version                                 |
 | `setid`    | 4          | Random, the same for every share of one split          |
 | `k`        | 1          | Threshold                                              |
 | `x`        | 1          | Share index (never 0 for shares made by `split`)       |
 | `payload`  | any        | One byte per byte of `secret ‖ tag`                    |
-| `checksum` | 4          | CRC-32 of `setid ‖ k ‖ x ‖ payload` (accidents only)   |
+| `checksum` | 4          | CRC-32 of `setid ‖ k ‖ x ‖ payload` (accidents only); for `qs2`, of `2 ‖ setid ‖ k ‖ x ‖ payload` |
+
+The two versions differ only in the secret tag inside the payload: `qs1` carries a 4-byte CRC-32
+of the secret (`Tag.lean`), `qs2` a 32-byte AMD tag (`Amd.lean`), which also catches a forged
+share when exactly `k` shares are combined. `split` writes `qs2`; `combine` reads both.
 
 `decode_encode` proves that decoding an encoded share gives back exactly the same record.
 -/
@@ -28,6 +33,14 @@ namespace Encoding
 
 open Shamir
 
+/-- The share format version: `v1` (`qs1`, CRC-32 secret tag) or `v2` (`qs2`, AMD tag). -/
+inductive Fmt where
+  /-- `qs1`: the secret tag is CRC-32. -/
+  | v1
+  /-- `qs2`: the secret tag is the AMD tag over GF(2¹²⁸). -/
+  | v2
+  deriving DecidableEq, Repr, Inhabited
+
 /-- A share together with the metadata written next to it. -/
 structure ShareRecord where
   /-- Random identifier shared by all shares of one split. -/
@@ -36,13 +49,15 @@ structure ShareRecord where
   k : UInt8
   /-- The share itself. -/
   share : Share
+  /-- The format version. -/
+  fmt : Fmt
   deriving DecidableEq, Repr, Inhabited
 
 /-- Why a share string could not be decoded. -/
 inductive DecodeError where
   /-- Not six `-`-separated fields. -/
   | badLayout
-  /-- The first field is not `qs1`. -/
+  /-- The first field is neither `qs1` nor `qs2`. -/
   | unknownTag
   /-- A field is not valid hex, or has the wrong length. -/
   | badField
@@ -50,8 +65,22 @@ inductive DecodeError where
   | badChecksum
   deriving DecidableEq, Repr
 
-/-- The format tag. -/
-def tag : List Char := ['q', 's', '1']
+/-- The format tag: `qs1` or `qs2`. -/
+def tag : Fmt → List Char
+  | .v1 => ['q', 's', '1']
+  | .v2 => ['q', 's', '2']
+
+/-- Read the format tag. -/
+def fmtOfTag (t : List Char) : Option Fmt :=
+  if t = tag .v1 then some .v1 else if t = tag .v2 then some .v2 else none
+
+/-- Reading a written tag gives its format. -/
+theorem fmtOfTag_tag (f : Fmt) : fmtOfTag (tag f) = some f := by
+  cases f <;> decide
+
+/-- No tag contains `-`. -/
+theorem dash_not_mem_tag (f : Fmt) : '-' ∉ tag f := by
+  cases f <;> decide
 
 /-- Split a character list at every `-`. -/
 def splitDash : List Char → List (List Char)
@@ -134,31 +163,35 @@ def fromBytes4 : List UInt8 → Option UInt32
     some ((a.toUInt32 <<< 24) ||| (b.toUInt32 <<< 16) ||| (c.toUInt32 <<< 8) ||| d.toUInt32)
   | _ => none
 
-/-- The bytes covered by the checksum: `setid ‖ k ‖ x ‖ payload`. -/
+/-- The bytes covered by the checksum: `setid ‖ k ‖ x ‖ payload`, preceded by the version byte
+`2` for `qs2` (so a mistyped `qs1`/`qs2` tag fails the checksum). -/
 def checkedBytes (r : ShareRecord) : List UInt8 :=
-  Crc32.toBytes r.setId ++ [r.k, r.share.x.val] ++ r.share.ys.map (·.val)
+  (match r.fmt with | .v1 => [] | .v2 => [2]) ++
+    (Crc32.toBytes r.setId ++ [r.k, r.share.x.val] ++ r.share.ys.map (·.val))
 
 /-- The checksum of a record. -/
 def checksum (r : ShareRecord) : UInt32 := Crc32.crc32 (checkedBytes r)
 
 /-- Encode a record as characters. -/
 def encodeChars (r : ShareRecord) : List Char :=
-  tag ++ '-' :: Hex.encode (Crc32.toBytes r.setId) ++ '-' :: Hex.encode [r.k] ++
+  tag r.fmt ++ '-' :: Hex.encode (Crc32.toBytes r.setId) ++ '-' :: Hex.encode [r.k] ++
     '-' :: Hex.encode [r.share.x.val] ++ '-' :: Hex.encode (r.share.ys.map (·.val)) ++
     '-' :: Hex.encode (Crc32.toBytes (checksum r))
 
-/-- Encode a record as a share string `qs1-…`. -/
+/-- Encode a record as a share string `qs1-…` or `qs2-…`. -/
 def encode (r : ShareRecord) : String := String.ofList (encodeChars r)
 
 /-- Decode characters into a record, checking layout, tag, field lengths and checksum. -/
 def decodeChars (cs : List Char) : Except DecodeError ShareRecord :=
   match splitDash cs with
   | [t, sid, kk, xx, pl, cc] =>
-    if t ≠ tag then .error .unknownTag else
+    match fmtOfTag t with
+    | none => .error .unknownTag
+    | some f =>
     match Hex.decode sid >>= fromBytes4, Hex.decode kk, Hex.decode xx, Hex.decode pl,
         Hex.decode cc >>= fromBytes4 with
     | some setId, some [k], some [x], some payload, some crc =>
-      let r : ShareRecord := ⟨setId, k, ⟨⟨x⟩, payload.map GF256.mk⟩⟩
+      let r : ShareRecord := ⟨setId, k, ⟨⟨x⟩, payload.map GF256.mk⟩, f⟩
       if checksum r = crc then .ok r else .error .badChecksum
     | _, _, _, _, _ => .error .badField
   | _ => .error .badLayout
@@ -192,13 +225,13 @@ theorem fromBytes4_toBytes (w : UInt32) : fromBytes4 (Crc32.toBytes w) = some w 
 
 /-- Decoding an encoded share gives back exactly the same record. -/
 theorem decodeChars_encodeChars (r : ShareRecord) : decodeChars (encodeChars r) = .ok r := by
-  obtain ⟨setId, k, ⟨⟨x⟩, ys⟩⟩ := r
+  obtain ⟨setId, k, ⟨⟨x⟩, ys⟩, f⟩ := r
   have hd := Hex.dash_not_mem_encode
-  have htag : '-' ∉ tag := by decide
+  have htag := dash_not_mem_tag f
   simp only [encodeChars, decodeChars, List.append_assoc, List.cons_append]
   rw [splitDash_append _ _ htag, splitDash_append _ _ (hd _), splitDash_append _ _ (hd _),
     splitDash_append _ _ (hd _), splitDash_append _ _ (hd _), splitDash_of_not_mem _ (hd _)]
-  simp [Hex.decode_encode, fromBytes4_toBytes, List.map_map, Function.comp_def]
+  simp [fmtOfTag_tag, Hex.decode_encode, fromBytes4_toBytes, List.map_map, Function.comp_def]
 
 /-- Decoding an encoded share gives back exactly the same record. -/
 theorem decode_encode (r : ShareRecord) : decode (encode r) = .ok r := by

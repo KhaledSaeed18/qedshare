@@ -13,7 +13,10 @@ namespace QedShare.Tests.Encoding
 open QedShare QedShare.Encoding QedShare.Shamir
 
 /-- A sample record. -/
-def sample : ShareRecord := ⟨0xDEADBEEF, 3, ⟨⟨7⟩, [⟨0x00⟩, ⟨0x41⟩, ⟨0xFF⟩]⟩⟩
+def sample : ShareRecord := ⟨0xDEADBEEF, 3, ⟨⟨7⟩, [⟨0x00⟩, ⟨0x41⟩, ⟨0xFF⟩]⟩, .v1⟩
+
+/-- The same record in the `qs2` format. -/
+def sample2 : ShareRecord := { sample with fmt := .v2 }
 
 /-- `true` if decoding fails with exactly this error. -/
 def failsWith (s : String) (e : DecodeError) : Bool :=
@@ -74,7 +77,7 @@ def cases : List TestCase :=
     ⟨"share round trip", decodesTo enc sample⟩,
     ⟨"uppercase share still decodes", decodesTo enc.toUpper.toLower sample⟩,
     ⟨"payload typo rejected by checksum", failsWith (setChar enc 20 'e') .badChecksum⟩,
-    ⟨"unknown tag rejected", failsWith ("qs2" ++ enc.drop 3) .unknownTag⟩,
+    ⟨"unknown tag rejected", failsWith ("qs9" ++ enc.drop 3) .unknownTag⟩,
     ⟨"missing field rejected", failsWith "qs1-deadbeef-03-07-0041ff" .badLayout⟩,
     ⟨"bad hex rejected", failsWith "qs1-deadbeeg-03-07-0041ff-00000000" .badField⟩,
     ⟨"secret tag round trip", stripTag (withTag [1, 2, 3]) == some [1, 2, 3]⟩,
@@ -110,9 +113,20 @@ def cases : List TestCase :=
       let ws := Mnemonic.encodeWords sample
       wordsFails (" ".intercalate ((ws.set 2 ws[5]!).set 5 ws[2]!))⟩,
     ⟨"words: empty input is rejected", wordsFails "" && wordsFails "   \n "⟩,
+    ⟨"qs2: starts with qs2- and round trips", (encode sample2).startsWith "qs2-" &&
+      decodesTo (encode sample2) sample2⟩,
+    ⟨"qs2: the same record as qs1 has a different checksum (version byte)",
+      (encode sample2).drop 3 != (encode sample).drop 3⟩,
+    ⟨"qs2 relabelled as qs1 (or back) fails the checksum",
+      failsWith ("qs1" ++ (encode sample2).drop 3) .badChecksum &&
+        failsWith ("qs2" ++ (encode sample).drop 3) .badChecksum⟩,
+    ⟨"qs3- is an unknown tag", failsWith ("qs3" ++ (encode sample2).drop 3) .unknownTag⟩,
+    ⟨"words: version 2 round trips and differs from version 1",
+      wordsDecodeTo (Mnemonic.encode sample2) sample2 &&
+        Mnemonic.encode sample2 != Mnemonic.encode sample⟩,
     ⟨"words: 255-byte payload round trips, 256 does not",
-      let r255 : ShareRecord := ⟨1, 2, ⟨⟨3⟩, (List.range 255).map fun i => ⟨i.toUInt8⟩⟩⟩
-      let r256 : ShareRecord := ⟨1, 2, ⟨⟨3⟩, (List.range 256).map fun i => ⟨i.toUInt8⟩⟩⟩
+      let r255 : ShareRecord := ⟨1, 2, ⟨⟨3⟩, (List.range 255).map fun i => ⟨i.toUInt8⟩⟩, .v2⟩
+      let r256 : ShareRecord := ⟨1, 2, ⟨⟨3⟩, (List.range 256).map fun i => ⟨i.toUInt8⟩⟩, .v2⟩
       wordsDecodeTo (Mnemonic.encode r255) r255 && wordsFails (Mnemonic.encode r256)⟩,
     ⟨"wordlist: first, last and a middle word",
       Wordlist.words[0]! == "abandon" && Wordlist.words[2047]! == "zoo" &&
@@ -132,12 +146,12 @@ def cases : List TestCase :=
   ((List.range 30).map fun i =>
     let (bytes, _) := randBytes (i.toUInt32 * 31 + 5) (i + 1)
     let r : ShareRecord := ⟨i.toUInt32 * 0x9E3779B9, (i % 254 + 2).toUInt8,
-      ⟨⟨(i % 255 + 1).toUInt8⟩, bytes.map GF256.mk⟩⟩
+      ⟨⟨(i % 255 + 1).toUInt8⟩, bytes.map GF256.mk⟩, if i % 2 == 0 then .v1 else .v2⟩
     ⟨s!"random share round trip {i}", decodesTo (encode r) r⟩) ++
   ((List.range 30).map fun i =>
     let (bytes, _) := randBytes (i.toUInt32 * 17 + 3) (i * 7 % 256)
     let r : ShareRecord := ⟨i.toUInt32 * 0x9E3779B9, (i % 254 + 2).toUInt8,
-      ⟨⟨(i % 255 + 1).toUInt8⟩, bytes.map GF256.mk⟩⟩
+      ⟨⟨(i % 255 + 1).toUInt8⟩, bytes.map GF256.mk⟩, if i % 2 == 0 then .v2 else .v1⟩
     ⟨s!"random word share round trip {i} ({i * 7 % 256} bytes)",
       wordsDecodeTo (Mnemonic.encode r) r⟩)
 
