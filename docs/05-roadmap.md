@@ -71,7 +71,8 @@ Step-by-step instructions: [`07-development.md`](07-development.md).
 - [ ] Reservoir listing. Checked 2026-12-03 against
       https://reservoir.lean-lang.org/inclusion-criteria: public non-fork GitHub repo ✓, root
       `lake-manifest.json` ✓, OSI-approved license recognized by GitHub (Apache-2.0) ✓,
-      **at least 2 stars ✗ (0)**. No submission step: Reservoir indexes eligible repos about daily.
+      at least 2 stars ✓ (3). No submission step: Reservoir indexes eligible repos about daily;
+      tick this once https://reservoir.lean-lang.org/@KhaledSaeed18/qedshare exists.
       Lakefile metadata (`description`, `keywords`, `license`, `homepage`) is set; releases are
       picked up from `v*` tags (Lake's default `versionTags`).
 - [ ] Blog post / write-up (also usable for CENG625)
