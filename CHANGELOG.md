@@ -18,6 +18,14 @@ All notable changes to qedshare. The format follows
   `qedshare combine shares.txt` works. A word share wrapped over several lines in its own file is
   still one share. Errors name the line (`shares.txt line 2: checksum mismatch`).
 - `--` ends the options, for file names that start with `-`.
+- `combine_perm` (proofs/): `combine` does not depend on the order of the shares. If it returns
+  a result for a list of shares, it returns the same result for every reordering, although its
+  definition checks the shares after the first `k` against the first `k`.
+- `combine_detects_forgery_tok_any_order` and `combine_detects_forgery_whp_any_order` (proofs/):
+  the forgery bounds for exactly `k` shares (and more) hold wherever the forged shares stand among
+  the honest ones. Before, both theorems were stated with the honest shares first.
+- `Cli.makeSharesBytes_eq`: the memory-light `split` path below returns exactly what the proven
+  `makeShares` returns, for every input.
 - CI runs the build, the tests and the end-to-end script on macOS as well as Linux, and checks
   that the version is the same in `lakefile.toml`, `Version.lean` and `CHANGELOG.md`.
 - The axiom audit also covers the remaining theorems the README names (`GF256.add_comm`,
@@ -31,6 +39,10 @@ All notable changes to qedshare. The format follows
   is not plain decimal digits (`1_0` used to be read as 10).
 - `split --out-dir` creates a missing directory for the owner only (`rwx------`). An existing
   directory is left as it is.
+- **`split` needs far less memory.** The random bytes stay in a byte array instead of lists, and
+  shares are built and encoded one at a time. A 1 MiB secret with `k = 20`, `n = 30` went from
+  1.3 GB to 300 MB at the same speed; large thresholds that needed many GB now fit in about 1 GB.
+  `combine` is unchanged (about 35 MB per share for a 1 MiB secret).
 - The secret is read with a limit: `split` stops reading just past 1 MiB instead of loading a
   file of any size into memory before refusing it.
 
@@ -44,9 +56,10 @@ All notable changes to qedshare. The format follows
 - A byte-order mark at the start of stdin or of a share file made the first share unreadable.
 - A share file that is not text, or a directory given as a file, gave an error that did not name
   the file.
-- README: the forgery theorems for exactly `k` shares are stated with the honest shares listed
-  first, and perfect secrecy is about secrets of one length (the length is not hidden). Both are
-  now said in the Guarantees table and the threat model.
+- README: perfect secrecy is about secrets of one length (the length is not hidden). This is now
+  said in the Guarantees table and the threat model. The README also did not say that the forgery theorems
+  for exactly `k` shares had the honest shares first; the new `_any_order` theorems remove that
+  condition.
 - The end-to-end script in CI accepted any failure as a refusal. It now requires exit code 1 and
   an empty stdout, and exit code 2 for bad usage.
 - `docbuild/postprocess.py`: with an empty base path, fixing the 404 page turned `https://` into

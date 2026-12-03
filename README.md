@@ -187,7 +187,8 @@ writing a set of shares fails halfway, the files already written are removed.
 | Limit | Value |
 |-------|-------|
 | Threshold and share count | `2 ≤ k ≤ n ≤ 255` |
-| Secret size | up to **1 MiB** (a 1 MiB split, or combine from `k` shares, takes well under a second; each extra share adds about a third of a second) |
+| Secret size | up to **1 MiB** (a 1 MiB split, or combine from `k` shares, takes well under a second for small `k`; each extra share adds about a third of a second) |
+| Memory for a 1 MiB secret | `split`: about 200 MB, plus 2 MB per share written (300 MB for `k = 20`, `n = 30`). `combine`: about 35 MB per share given (700 MB for 20 shares), because the proven core holds payloads as lists. Small secrets (keys, passwords) need a few MB |
 | Secret size for word shares | up to **223 − 16k bytes** for threshold `k` (191 for `k = 2`, 175 for `k = 3`, 15 for `k = 13`); none for `k ≥ 14`, use hex. Old `qs2` word shares: 223, `qs1`: 251 |
 | Exit codes | `0` success · `1` error (unreadable input, rejected shares) · `2` bad usage (unknown command or option, an option given twice, `k` or `n` missing, not a number or out of range) |
 
@@ -260,13 +261,14 @@ flowchart LR
 | 10 | Given `k` genuine shares of a split (distinct indices) plus **any** share that is not the split's share at its own index (changed, forged or foreign), `combine` refuses; genuine shares always pass this check | `Shamir.combine_detects_forgery`, `combine_consistent_split`, `combine_rejects_inconsistent` (from `Poly.interpolateAt_correct`) | ✅ proven |
 | 11 | The tower GF(2⁸) ⊂ GF(2¹⁶) ⊂ … ⊂ GF(2¹²⁸) used by the AMD tag is a field with 2¹²⁸ elements, and scaling by a byte is multiplication by that byte | `GF2_128.isField`, `GF2_128.card`, `Quad.instField`, `trace_eq_zero_of_root`, `scale_eq_embed_mul` | ✅ proven |
 | 12 | AMD tag: decoding a correctly tagged secret gives it back; and for every secret and every change `E ↦ a·E + Δ` (`a ≠ 0`) other than the identity, at most `D + 2` of the 2¹²⁸ keys let the changed bytes pass the tag check | `Amd.decode_encode`, `Amd.amd_detect` (with `Amd.chooseD_spec`) | ✅ proven |
-| 13 | End to end, for `qs2`, over all randomness: with forgers holding the shares at `T` (at most `k − 1`) and handing in any shares built from them, after the honest shares, `combine` accepts changed bytes for at most a `(D + 2) / 2¹²⁸` fraction of random choices, **if** only one honest share is given **or** every forged share uses an index in `T` | `Shamir.combine_detects_forgery_whp` (with `rebuild_eq`: the rebuilt bytes are `a·E + Δ`) | ✅ proven |
+| 13 | End to end, for `qs2`, over all randomness: with forgers holding the shares at `T` (at most `k − 1`) and handing in any shares built from them, next to honest shares in **any order**, `combine` accepts changed bytes for at most a `(D + 2) / 2¹²⁸` fraction of random choices, **if** only one honest share is given **or** every forged share uses an index in `T` | `Shamir.combine_detects_forgery_whp` (with `rebuild_eq`: the rebuilt bytes are `a·E + Δ`), `combine_detects_forgery_whp_any_order` | ✅ proven |
 | 14 | `qs3` share tokens: decoding a correctly tagged secret with the tokens of its own token polynomial gives the secret back | `Token.decode_encode` | ✅ proven |
-| 15 | End to end, for `qs3`, over all randomness: with forgers holding the shares and tokens at `T` (at most `k − 1`) and handing in **any** shares with **any** tokens, after **any** number of honest shares (at least one), `combine` accepts changed bytes for at most a `(D + 2) / 2¹²⁸` fraction of random choices. No case condition | `Shamir.combine_detects_forgery_tok` (with `Token.tokens_of_decode_forge`: the rebuilt tokens are `a·G(i) + D(i)`) | ✅ proven |
+| 15 | End to end, for `qs3`, over all randomness: with forgers holding the shares and tokens at `T` (at most `k − 1`) and handing in **any** shares with **any** tokens, next to **any** number of honest shares (at least one) in **any order**, `combine` accepts changed bytes for at most a `(D + 2) / 2¹²⁸` fraction of random choices. No case condition | `Shamir.combine_detects_forgery_tok` (with `Token.tokens_of_decode_forge`: the rebuilt tokens are `a·G(i) + D(i)`), `combine_detects_forgery_tok_any_order` | ✅ proven |
 | 16 | Perfect secrecy with tokens: any `k − 1` shares **with their tokens** are equally consistent with every possible secret of the same length | `Shamir.perfect_secrecy_tok` | ✅ proven |
 | 17 | CLI: every share string `split` writes (hex or words) reads back to the record it encodes, through the CLI's own text handling (whitespace trimming, word splitting, case, checksum) | `Cli.decodeShare_encodeRecord` | ✅ proven |
-| 18 | CLI round trip: whatever `qedshare split` writes, `qedshare combine` on any `k` or more distinct of those strings, in any order, with any labels, returns exactly the secret. This runs through the same pure functions the executable calls (`makeShares`, `recoverSecret`) | `Cli.recoverSecret_makeShares` (with `Cli.makeShares_eq`) | ✅ proven |
-| 19 | CLI acceptance: when `qedshare combine` returns a secret, every input was read as a share, the shares agree on set id, threshold and format, at least `k` were given, and the secret is exactly `combine` followed by the format's check (for `qs3`, `Token.decode`), so rows 13 and 15 apply to the CLI as it runs (they are stated with the honest shares given first, see below) | `Cli.recoverSecret_ok` | ✅ proven |
+| 18 | CLI round trip: whatever `qedshare split` writes, `qedshare combine` on any `k` or more distinct of those strings, in any order, with any labels, returns exactly the secret. This runs through the same pure functions the executable calls: `recoverSecret`, and `makeSharesBytes`, the memory-light version of `makeShares` that is proven to return exactly what `makeShares` returns, for every input | `Cli.recoverSecret_makeShares` (with `Cli.makeShares_eq`), `Cli.makeSharesBytes_eq` | ✅ proven |
+| 19 | CLI acceptance: when `qedshare combine` returns a secret, every input was read as a share, the shares agree on set id, threshold and format, at least `k` were given, and the secret is exactly `combine` followed by the format's check (for `qs3`, `Token.decode`), so rows 13 and 15 apply to the CLI as it runs, in whatever order the shares are given | `Cli.recoverSecret_ok` | ✅ proven |
+| 20 | `combine` does not depend on the order of the shares: if it returns a result for a list of shares, it returns the same result for every reordering of that list (although it checks the shares after the first `k` against the first `k`) | `Shamir.combine_perm` (with `Poly.interpolateAt_of_degree_lt`) | ✅ proven |
 
 All names are in the `QedShare` namespace. Each one is in the
 [API docs](https://khaledsaeed18.github.io/qedshare/) with its exact statement, a plain-English
@@ -338,14 +340,9 @@ shares this argument says nothing, and only the AMD tag (below) is left.
 
 </details>
 
-**Stated for one order of shares.** Rows 13 and 15 are proven with the honest shares listed
-before the forgers' shares. With exactly `k` shares the rebuilt bytes do not depend on the order,
-but that step (a permutation lemma for `combine`) is not proven, so for other orders the bound is
-expected, not checked. Rows 4, 10 and 18 hold for every order.
-
 **Not proven:** the IO part of the CLI (argument parsing, reading files and stdin, deciding
 which lines of a file are shares, writing stdout and files, the OS random bytes, naming the odd
-share out, `verify` and `info`), which is covered by 464 tests and an end-to-end run in CI; the pure steps between them, from secret and random bytes to share strings
+share out, `verify` and `info`), which is covered by 469 tests and an end-to-end run in CI; the pure steps between them, from secret and random bytes to share strings
 and back, are proven (rows 17 to 19); and timing side channels (the arithmetic is branch-free and
 table-free, but constant time is not proven).
 
@@ -456,8 +453,8 @@ of Cramer, Dodis, Fehr, Padró and Wichs (EUROCRYPT 2008), adapted to the `a ≠
 - With one honest share, `a` is that share's single term, which is never `0`.
 - When the forgers know or use at most `k − 1` indices, `a = 1` (the textbook case).
 - `combine_detects_forgery_whp` proves both cases end to end, counting over every key and every
-  choice of split randomness, for every forging strategy, with any number of shares given
-  (honest shares first).
+  choice of split randomness, for every forging strategy, with any number of shares given in any
+  order (`combine_perm`: the order of the shares never changes what `combine` returns).
 - **The gap in `qs2`.** Forgers who hold `k − 1` shares know everything about the split except
   the secret itself. With two honest shares in the set, they can pick a new index for their own
   share so that the honest terms cancel: `a = 0`. The rebuilt bytes then no longer depend on the
@@ -584,6 +581,11 @@ flowchart LR
   stack. Where that matters (`interpolateShares`, hex `encode`/`decode`, the share parser's
   `splitDash`, the AMD tag's `blocks`), a loop or array version sits next to it with a theorem `spec = fast` marked
   `@[csimp]`, so the compiler runs the fast version and every theorem still holds for it.
+- **A memory-light `split`, proved equal to the spec.** `makeShares` takes the random bytes as a
+  list and builds every share before encoding any, which needed over 1 GB for a 1 MiB secret
+  with threshold 20. The executable calls `makeSharesBytes`, which reads each coefficient straight
+  from the byte array while evaluating and encodes one share at a time. `makeSharesBytes_eq`
+  proves it returns exactly what `makeShares` returns, for every input.
 - **`GF256` is its own type** wrapping `UInt8`, so byte arithmetic (`+` mod 256) can never be used
   by mistake where field arithmetic (XOR) was meant.
 - **Mathlib only in `proofs/`.** Building or using the CLI never downloads Mathlib. `proofs/`
@@ -606,7 +608,7 @@ QedShare/            pure core (no IO, no Mathlib)
 QedShareCli/         IO shell: argument parsing, files, stdin/stdout, OS randomness
 Tests/               known-answer, round-trip and negative tests (`lake test`)
 proofs/              separate package with Mathlib: combine_split, perfect_secrecy_card, amd_detect,
-                     combine_detects_forgery_whp, axiom audit
+                     combine_detects_forgery_whp, combine_perm, axiom audit
 docbuild/            separate package that runs doc-gen4 for the API docs
 scripts/             forge-share.py, cancel-attack.py: the forged-share attacks from the threat model (used by CI)
 .github/workflows/   CI (build, tests, end-to-end, proofs) and API docs deployment
@@ -620,7 +622,7 @@ scripts/             forge-share.py, cancel-attack.py: the forged-share attacks 
 |---------|--------------|
 | `lake build --wfail` | Library and CLI; every warning (including `sorry`) is an error |
 | `lake exe qedshare --help` | Run the CLI |
-| `lake test` | 464 known-answer, round-trip, negative and forgery tests |
+| `lake test` | 469 known-answer, round-trip, negative and forgery tests |
 | `cd proofs && lake exe cache get && lake build --wfail` | Mathlib proofs and the axiom audit (slow the first time) |
 | `cd docbuild && lake build QedShare:docs QedShareCli:docs` | API docs into `docbuild/.lake/build/doc` |
 
