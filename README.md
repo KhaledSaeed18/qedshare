@@ -234,14 +234,14 @@ flowchart LR
 | 10 | Given `k` genuine shares of a split (distinct indices) plus **any** share that is not the split's share at its own index (changed, forged or foreign), `combine` refuses; genuine shares always pass this check | `Shamir.combine_detects_forgery`, `combine_consistent_split`, `combine_rejects_inconsistent` (from `Poly.interpolateAt_correct`) | ✅ proven |
 | 11 | The tower GF(2⁸) ⊂ GF(2¹⁶) ⊂ … ⊂ GF(2¹²⁸) used by the AMD tag is a field with 2¹²⁸ elements, and scaling by a byte is multiplication by that byte | `GF2_128.isField`, `GF2_128.card`, `Quad.instField`, `trace_eq_zero_of_root`, `scale_eq_embed_mul` | ✅ proven |
 | 12 | AMD tag: decoding a correctly tagged secret gives it back; and for every secret and every change `E ↦ a·E + Δ` (`a ≠ 0`) other than the identity, at most `D + 2` of the 2¹²⁸ keys let the changed bytes pass the tag check | `Amd.decode_encode`, `Amd.amd_detect` (with `Amd.chooseD_spec`) | ✅ proven |
-| 13 | End to end, for `qs2` with any number of shares: a forgery is refused except with probability at most `(D + 2) / 2¹²⁸`, when only one given share is honest, or when the forgers' own shares and the indices they hand in cover at most `k − 1` indices | `combine_detects_forgery_whp` (links 12 to what `combine` computes) | 🚧 in progress |
+| 13 | End to end, for `qs2`, over all randomness: with forgers holding the shares at `T` (at most `k − 1`) and handing in any shares built from them, next to honest shares, `combine` accepts changed bytes for at most a `(D + 2) / 2¹²⁸` fraction of random choices, **if** only one honest share is given **or** every forged share uses an index in `T` | `Shamir.combine_detects_forgery_whp` (with `rebuild_eq`: the rebuilt bytes are `a·E + Δ`) | ✅ proven |
 
 All names are in the `QedShare` namespace. Each one is in the
 [API docs](https://khaledsaeed18.github.io/qedshare/) with its exact statement, a plain-English
 doc comment and a link to its source. (`combine_split`, `combine_detects_forgery`,
 `combine_consistent_split`, the interpolation theorems and `perfect_secrecy_card` need Mathlib, so
 they live in [`proofs/`](proofs/), which the API docs do not cover; so do the GF(2¹²⁸) field
-facts and `amd_detect`.) CI also checks that the word list is byte-for-byte the official BIP-39 English list
+facts, `amd_detect` and `combine_detects_forgery_whp`.) CI also checks that the word list is byte-for-byte the official BIP-39 English list
 (SHA-256 `2f5eed53…3b24dbda`).
 
 How the headline theorems build on each other:
@@ -267,6 +267,9 @@ flowchart BT
     hexrt["Hex.decode_encode"] --> enc["Encoding.decode_encode"]
     tower["GF2_128.isField<br/>tower of quadratic extensions"] --> amd["amd_detect<br/>forgery passes for ≤ D + 2 keys"]
     poly["Mathlib: a nonzero polynomial<br/>has ≤ degree roots"] --> amd
+    amd --> whp["combine_detects_forgery_whp<br/>end to end, two cases"]
+    ps --> whp
+    interp --> whp
 ```
 
 <details>
@@ -296,8 +299,7 @@ shares this argument says nothing, and only the AMD tag (below) is left.
 </details>
 
 **Not proven:** the CLI glue (argument parsing, files, stdin/stdout, naming the odd share out),
-which is covered by 414 tests and an end-to-end run in CI; the end-to-end link from `amd_detect`
-to `combine` (row 13, in progress); and timing side channels (the arithmetic is branch-free and
+which is covered by 414 tests and an end-to-end run in CI; and timing side channels (the arithmetic is branch-free and
 table-free, but constant time is not proven).
 
 ## What you have to trust
@@ -395,6 +397,8 @@ of Cramer, Dodis, Fehr, Padró and Wichs (EUROCRYPT 2008), adapted to the `a ≠
 
 - With one honest share, `a` is that share's single term, which is never `0`.
 - When the forgers know or use at most `k − 1` indices, `a = 1` (the textbook case).
+- `combine_detects_forgery_whp` proves both cases end to end, counting over every key and every
+  choice of split randomness, for every forging strategy, with any number of shares given.
 - **The gap.** Forgers who hold `k − 1` shares know everything about the split except the secret
   itself. With two honest shares in the set, they can pick a new index for their own share so that
   the honest terms cancel: `a = 0`. The rebuilt bytes then no longer depend on the secret at all,
@@ -481,7 +485,7 @@ flowchart LR
     end
     subgraph SIDE["separate packages"]
         direction TB
-        PR["proofs/ (Mathlib)<br/>combine_split,<br/>perfect_secrecy_card,<br/>amd_detect, axiom audit"]
+        PR["proofs/ (Mathlib)<br/>combine_split,<br/>perfect_secrecy_card,<br/>amd_detect, end to end,<br/>axiom audit"]
         D["docbuild/ (doc-gen4)<br/>API docs → GitHub Pages"]
     end
     CORE --> SHELL
@@ -529,7 +533,8 @@ QedShare/            pure core (no IO, no Mathlib)
   Encoding/          CRC-32, secret tag, AMD tag, hex, qs1/qs2 format, word list, bit packing, word shares
 QedShareCli/         IO shell: argument parsing, files, stdin/stdout, OS randomness
 Tests/               known-answer, round-trip and negative tests (`lake test`)
-proofs/              separate package with Mathlib: combine_split, perfect_secrecy_card, amd_detect, axiom audit
+proofs/              separate package with Mathlib: combine_split, perfect_secrecy_card, amd_detect,
+                     combine_detects_forgery_whp, axiom audit
 docbuild/            separate package that runs doc-gen4 for the API docs
 scripts/             forge-share.py: the forged-share attack from the threat model (used by CI)
 .github/workflows/   CI (build, tests, end-to-end, proofs) and API docs deployment

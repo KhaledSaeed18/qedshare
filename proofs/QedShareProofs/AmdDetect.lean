@@ -4,8 +4,8 @@ import QedShareProofs.AmdBytes
 # `amd_detect`: a forged change passes the AMD check for at most `D + 2` keys
 
 A forger who cannot see the shared bytes `E = s ‖ x ‖ t` can still change them by
-`E ↦ a·E + Δ` (each byte times the same `a ≠ 0`, plus a fixed offset `Δ`). With exactly `k`
-shares this is all they can do (shown in a later step). `amd_detect` bounds their chance:
+`E ↦ a·E + Δ` (each byte times the same `a`, plus a fixed offset `Δ`); `AmdEndToEnd.lean`
+shows this is what `combine` computes, and when `a ≠ 0`. `amd_detect` bounds their chance:
 
 > For every secret `s`, every `a ≠ 0` and every offset `Δ` other than the identity change
 > (`a = 1`, `Δ = 0`), at most `D + 2` of the `2¹²⁸` keys `x` make `decode (a·E + Δ)` succeed,

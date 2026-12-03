@@ -6,6 +6,7 @@ import QedShareProofs.Forgery
 import QedShareProofs.SecrecyCard
 import QedShareProofs.Tower
 import QedShareProofs.AmdDetect
+import QedShareProofs.AmdEndToEnd
 
 /-!
 # Axiom audit
@@ -103,3 +104,5 @@ elab "#audit_axioms " id:ident : command => do
 #audit_axioms QedShare.Amd.checkPoly_ne_zero
 #audit_axioms QedShare.Amd.card_pass_le
 #audit_axioms QedShare.Amd.amd_detect
+#audit_axioms QedShare.Shamir.rebuild_eq
+#audit_axioms QedShare.Shamir.combine_detects_forgery_whp
