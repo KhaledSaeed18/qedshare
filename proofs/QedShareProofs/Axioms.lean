@@ -4,6 +4,7 @@ import QedShareProofs.Interpolate
 import QedShareProofs.CombineSplit
 import QedShareProofs.Forgery
 import QedShareProofs.SecrecyCard
+import QedShareProofs.Tower
 
 /-!
 # Axiom audit
@@ -85,3 +86,11 @@ elab "#audit_axioms " id:ident : command => do
 #audit_axioms QedShare.Wordlist.lookup_getElem
 #audit_axioms QedShare.Wordlist.prefix_unique
 #audit_axioms QedShare.Mnemonic.decode_encode
+
+/-! ## Tower field GF(2¹²⁸) (proofs/, for the AMD tag) -/
+
+#audit_axioms QedShare.Quad.instField
+#audit_axioms QedShare.trace_eq_zero_of_root
+#audit_axioms QedShare.GF2_128.card
+#audit_axioms QedShare.GF2_128.isField
+#audit_axioms QedShare.scale_eq_embed_mul
