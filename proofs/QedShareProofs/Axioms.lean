@@ -49,7 +49,14 @@ elab "#audit_axioms " id:ident : command => do
 
 /-! ## Field (core) -/
 
+#audit_axioms QedShare.GF256.add_comm
+#audit_axioms QedShare.GF256.add_assoc
+#audit_axioms QedShare.GF256.add_zero
+#audit_axioms QedShare.GF256.add_self
 #audit_axioms QedShare.GF256.mul_eq_mulSpec
+#audit_axioms QedShare.GF256.mul_one
+#audit_axioms QedShare.GF256.mul_zero
+#audit_axioms QedShare.GF256.add_mul
 #audit_axioms QedShare.GF256.mul_comm
 #audit_axioms QedShare.GF256.mul_assoc
 #audit_axioms QedShare.GF256.mul_add
@@ -58,6 +65,10 @@ elab "#audit_axioms " id:ident : command => do
 /-! ## Polynomials -/
 
 #audit_axioms QedShare.Poly.horner_eq_sum
+#audit_axioms QedShare.Poly.eval_zero
+#audit_axioms QedShare.Poly.eval_add
+#audit_axioms QedShare.Poly.eval_smul
+#audit_axioms QedShare.Poly.eval_mul
 #audit_axioms QedShare.Poly.eval_vanishing
 #audit_axioms QedShare.Poly.interpolate_correct
 
@@ -75,6 +86,7 @@ elab "#audit_axioms " id:ident : command => do
 #audit_axioms QedShare.Poly.interpolateAt_node
 #audit_axioms QedShare.Shamir.sameBytes_iff
 #audit_axioms QedShare.Shamir.combine_rejects_inconsistent
+#audit_axioms QedShare.Shamir.consistent_of_length_le
 #audit_axioms QedShare.Shamir.combine_consistent_split
 #audit_axioms QedShare.Shamir.combine_detects_forgery
 #audit_axioms QedShare.Shamir.perfect_secrecy
@@ -87,12 +99,29 @@ elab "#audit_axioms " id:ident : command => do
 #audit_axioms QedShare.Encoding.decode_encode
 #audit_axioms QedShare.Encoding.stripTag_withTag
 #audit_axioms QedShare.Bits.unpack_pack
+#audit_axioms QedShare.Bits.pack_lt
+#audit_axioms QedShare.Bits.length_pack
+#audit_axioms QedShare.Wordlist.size_words
+#audit_axioms QedShare.Wordlist.words_injective
+#audit_axioms QedShare.Wordlist.words_wellFormed
 #audit_axioms QedShare.Wordlist.lookup_getElem
 #audit_axioms QedShare.Wordlist.prefix_unique
 #audit_axioms QedShare.Mnemonic.decode_encode
 #audit_axioms QedShare.Amd.decode_encode
 #audit_axioms QedShare.Amd.chooseD_spec
 #audit_axioms QedShare.Token.decode_encode
+
+/-! ## Fast paths (`@[csimp]`)
+
+The compiler runs the right-hand side of each of these in place of the left-hand side, so the
+theorems about the readable definitions hold for the compiled code only because these do. -/
+
+#audit_axioms QedShare.Shamir.interpolateShares_eq_fast
+#audit_axioms QedShare.Shamir.interpolateSharesAt_eq_fast
+#audit_axioms QedShare.Hex.decode_eq_decodeTR
+#audit_axioms QedShare.Hex.encode_eq_encodeTR
+#audit_axioms QedShare.Encoding.splitDash_eq_splitDashTR
+#audit_axioms QedShare.Amd.blocks_eq_blocksTR
 
 /-! ## Tower field GF(2¹²⁸) (proofs/, for the AMD tag) -/
 
