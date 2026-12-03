@@ -6,6 +6,8 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-03
+
 ### Added
 - **Word shares.** `qedshare split --words` writes each share as words from the BIP-39 English
   word list (11 bits per word), which are easier to write on paper and read aloud. Secrets up to
@@ -58,6 +60,7 @@ First release.
   `perfect_secrecy` and `perfect_secrecy_card` (perfect secrecy), rejection of bad input, and the
   share encoding round trip. Axiom audit in CI.
 
-[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/KhaledSaeed18/qedshare/releases/tag/v0.2.0
