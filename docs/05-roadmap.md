@@ -55,14 +55,14 @@ Step-by-step instructions: [`07-development.md`](07-development.md).
       `04-threat-model.md`
 - [x] Clear error messages that never include secret bytes
 - [x] Negative tests (unit tests + end-to-end round trip in CI)
-- [ ] Tag `v0.1.0` (correctness proofs may still be partial; the README must say so)
+- [x] ~~Tag `v0.1.0`~~ skipped: the Phase 5 proofs landed first, so the first release is `v0.2.0`
 
 ## Phase 5 — Headline proofs (`proofs/` package)
 - [x] `interpolate_correct` → `combine_split`
 - [x] `perfect_secrecy_card` (plus `validRand_finite`)
 - [x] `proofs/QedShareProofs/Axioms.lean` audit (`#audit_axioms`, fails the build outside the trusted base)
 - [x] CI: second job that builds `proofs/` (`lake exe cache get && lake build`) and runs the axiom audit
-- [ ] Tag `v0.2.0`
+- [x] Tag `v0.2.0` (first release)
 
 ## Phase 6 — Polish & publish
 - [ ] README "what is proven" table matches reality

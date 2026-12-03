@@ -34,4 +34,4 @@ multiply, a share format and a CLI, with the theorems stated about the code that
 
 - `lake build` passes with zero `sorry` on `main`.
 - All theorems in `03-theorems.md` marked ✅.
-- CI green, docs published, tagged `v0.1.0` release.
+- CI green, docs published, tagged release (first release: `v0.2.0`).
