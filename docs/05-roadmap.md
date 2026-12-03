@@ -66,7 +66,8 @@ Step-by-step instructions: [`07-development.md`](07-development.md).
 
 ## Phase 6 — Polish & publish
 - [x] README "what is proven" table matches reality
-- [ ] doc-gen4 API docs on GitHub Pages
+- [x] doc-gen4 API docs on GitHub Pages → https://khaledsaeed18.github.io/qedshare/ (root package;
+      `proofs/` is not included, see `07-development.md` §5)
 - [ ] Reservoir listing (check its current inclusion requirements)
 - [ ] Blog post / write-up (also usable for CENG625)
 
