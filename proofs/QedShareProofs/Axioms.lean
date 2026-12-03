@@ -10,6 +10,7 @@ import QedShareProofs.AmdEndToEnd
 import QedShareProofs.TokenEndToEnd
 import QedShareProofs.AnyOrder
 import QedShareProofs.Cli
+import QedShareCli.Fast
 
 /-!
 # Axiom audit
@@ -149,5 +150,6 @@ theorems about the readable definitions hold for the compiled code only because 
 -- The CLI layer (pure part of `qedshare split` / `qedshare combine`).
 #audit_axioms QedShare.Cli.decodeShare_encodeRecord
 #audit_axioms QedShare.Cli.makeShares_eq
+#audit_axioms QedShare.Cli.makeSharesBytes_eq
 #audit_axioms QedShare.Cli.recoverSecret_makeShares
 #audit_axioms QedShare.Cli.recoverSecret_ok
