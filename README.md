@@ -345,7 +345,7 @@ expected, not checked. Rows 4, 10 and 18 hold for every order.
 
 **Not proven:** the IO part of the CLI (argument parsing, reading files and stdin, deciding
 which lines of a file are shares, writing stdout and files, the OS random bytes, naming the odd
-share out, `verify` and `info`), which is covered by 463 tests and an end-to-end run in CI; the pure steps between them, from secret and random bytes to share strings
+share out, `verify` and `info`), which is covered by 464 tests and an end-to-end run in CI; the pure steps between them, from secret and random bytes to share strings
 and back, are proven (rows 17 to 19); and timing side channels (the arithmetic is branch-free and
 table-free, but constant time is not proven).
 
@@ -620,7 +620,7 @@ scripts/             forge-share.py, cancel-attack.py: the forged-share attacks 
 |---------|--------------|
 | `lake build --wfail` | Library and CLI; every warning (including `sorry`) is an error |
 | `lake exe qedshare --help` | Run the CLI |
-| `lake test` | 463 known-answer, round-trip, negative and forgery tests |
+| `lake test` | 464 known-answer, round-trip, negative and forgery tests |
 | `cd proofs && lake exe cache get && lake build --wfail` | Mathlib proofs and the axiom audit (slow the first time) |
 | `cd docbuild && lake build QedShare:docs QedShareCli:docs` | API docs into `docbuild/.lake/build/doc` |
 

@@ -327,6 +327,16 @@ def cases : List TestCase :=
           (b.splitOn "index 2").length > 1
       | _ => false⟩,
     ⟨"info: no shares is an error", (describeShares []).toBool == false⟩,
+    ⟨"info and verify: a one-byte secret is \"1 byte\"",
+      let one := sharesOf .hex 2 2 [7] 5
+      (match describeShares [("a", one[0]!)] with
+        | .ok (a :: _, true) => (a.splitOn "secret of 1 byte").length > 1 &&
+            (a.splitOn "1 bytes").length == 1
+        | _ => false) &&
+      (match verifyShares [("a", one[0]!), ("b", one[1]!)] with
+        | .ok msg => (msg.splitOn "secret of 1 byte").length > 1 &&
+            (msg.splitOn "1 bytes").length == 1
+        | .error _ => false)⟩,
     ⟨"pipeline: 2-of-3 round trip", pipelineRoundTrip 2 3 "abc".toUTF8.toList 1 [0, 2]⟩,
     ⟨"pipeline: 5-of-9 round trip", pipelineRoundTrip 5 9 (randBytes 77 100).1 3 [8, 1, 6, 3, 4]⟩,
     ⟨"pipeline: empty secret rejected", (makeShares 2 3 [] [] [0, 0, 0, 0]).toBool == false⟩,

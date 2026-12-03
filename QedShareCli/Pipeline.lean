@@ -253,6 +253,9 @@ def convertShares (form : ShareForm) (inputs : List (String × String)) :
 
 /-! ## Checking and describing shares -/
 
+/-- A byte count in words: `1 byte`, `5 bytes`. -/
+def bytesText (n : Nat) : String := if n == 1 then "1 byte" else s!"{n} bytes"
+
 /-- Check that the shares rebuild a secret, exactly as `recoverSecret` does, and say so without
 returning the secret: the message only has the number of shares and the secret's length. -/
 def verifyShares (inputs : List (String × String)) : Except String String := do
@@ -268,7 +271,7 @@ def verifyShares (inputs : List (String × String)) : Except String String := do
         detected, not forgery)"
     else ""
   pure s!"ok: the {inputs.length} shares fit together and rebuild a secret of \
-    {secret.length} bytes{note}"
+    {bytesText secret.length}{note}"
 
 /-- The name of a share format: `qs1`, `qs2` or `qs3`. -/
 def fmtName (fmt : Fmt) : String := String.ofList (tag fmt)
@@ -281,8 +284,8 @@ none of it is secret. -/
 def describeRecord (isHex : Bool) (r : ShareRecord) : String :=
   let extra := tagBytes r.fmt r.k.toNat
   let size := if r.share.ys.length < extra then
-      s!"payload of {r.share.ys.length} bytes (too short for {fmtName r.fmt})"
-    else s!"secret of {r.share.ys.length - extra} bytes"
+      s!"payload of {bytesText r.share.ys.length} (too short for {fmtName r.fmt})"
+    else s!"secret of {bytesText (r.share.ys.length - extra)}"
   s!"{fmtName r.fmt} {if isHex then "hex" else "word"} share, set {setIdHex r.setId}, \
     index {r.share.x.val.toNat}, threshold {r.k.toNat}, {size}"
 
