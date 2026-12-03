@@ -1,6 +1,7 @@
 # qedshare
 
 [![CI](https://github.com/KhaledSaeed18/qedshare/actions/workflows/ci.yml/badge.svg)](https://github.com/KhaledSaeed18/qedshare/actions/workflows/ci.yml)
+[![API docs](https://github.com/KhaledSaeed18/qedshare/actions/workflows/docs.yml/badge.svg)](https://khaledsaeed18.github.io/qedshare/)
 
 *Pronounced "Q-E-D share". Q.E.D. is how a proof ends.*
 
@@ -79,6 +80,7 @@ and checks a CRC-32 tag over the secret after rebuilding it.
 | [`docs/01-background.md`](docs/01-background.md) | Shamir + GF(2⁸) explained simply |
 | [`docs/02-architecture.md`](docs/02-architecture.md) | Module layout and layering |
 | [`docs/03-theorems.md`](docs/03-theorems.md) | What gets proven and how |
+| [API docs](https://khaledsaeed18.github.io/qedshare/) | Every definition and theorem in the root package, with doc comments and source links (doc-gen4) |
 | [`docs/04-threat-model.md`](docs/04-threat-model.md) | Trusted base, assumptions, out-of-scope attacks |
 | [`docs/05-roadmap.md`](docs/05-roadmap.md) | Phased plan with checklists |
 | [`docs/06-share-format.md`](docs/06-share-format.md) | Share text format `qs1` (implemented, round trip proven) |
