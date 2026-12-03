@@ -157,6 +157,10 @@ instance : TowerStep GF2_64 := ⟨⟨0, ⟨0, ⟨0, ⟨0x20⟩⟩⟩⟩⟩
 /-- An element of GF(2¹²⁸) is 16 bytes. -/
 theorem GF2_128.width : ByteCoords.width GF2_128 = 16 := rfl
 
+/-- `a ∈ GF(2⁸)` as an element of GF(2¹²⁸): `a` in the lowest coordinate, zeros elsewhere. Share
+indices become GF(2¹²⁸) points this way for the share tokens (`Encoding/Token.lean`). -/
+def embed128 (a : GF256) : GF2_128 := ⟨⟨⟨⟨a, 0⟩, 0⟩, 0⟩, 0⟩
+
 /-! ## Trace
 
 `trace m x = x + x² + x⁴ + ⋯ + x^(2^(m-1))`. For a field with `2^m` elements this is the trace

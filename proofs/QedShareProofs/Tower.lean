@@ -262,9 +262,6 @@ theorem scale_eq_mul {a : GF256} {e : K} (h : ∀ x : K, ByteCoords.scale a x = 
 
 end Quad
 
-/-- `a ∈ GF(2⁸)` as an element of GF(2¹²⁸): `a` in the lowest coordinate, zeros elsewhere. -/
-def embed128 (a : GF256) : GF2_128 := ⟨⟨⟨⟨a, 0⟩, 0⟩, 0⟩, 0⟩
-
 /-- **Scaling every byte of `x` by `a` is the field product `embed128 a * x`.** -/
 theorem scale_eq_embed_mul (a : GF256) (x : GF2_128) :
     ByteCoords.scale a x = embed128 a * x :=

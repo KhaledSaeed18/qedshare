@@ -90,6 +90,7 @@ elab "#audit_axioms " id:ident : command => do
 #audit_axioms QedShare.Mnemonic.decode_encode
 #audit_axioms QedShare.Amd.decode_encode
 #audit_axioms QedShare.Amd.chooseD_spec
+#audit_axioms QedShare.Token.decode_encode
 
 /-! ## Tower field GF(2¹²⁸) (proofs/, for the AMD tag) -/
 
