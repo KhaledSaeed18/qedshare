@@ -7,6 +7,9 @@ import Tests.Rng
 # CLI tests
 
 Argument parsing and the pure split → share strings → combine pipeline, without any IO.
+Includes the forgery from ADR 0008: a shareholder who changes their own share so that, with
+exactly `k` shares, `combine` returns a chosen different secret and every CRC check passes. With
+`k + 1` shares it must be refused, and with `k + 2` the forged share must be named.
 -/
 
 namespace QedShare.Tests.Cli
@@ -60,6 +63,31 @@ def sharesA : List String :=
 def sharesB : List String :=
   match makeShares 2 3 "abc".toUTF8.toList (randBytes 2 20).1 [5, 6, 7, 8] with
   | .ok s => s | .error _ => []
+
+/-- The forgery of ADR 0008. The holder of hex share `s` (index `x₁`) wants `combine` with the
+share at index `x₂` to return `secret ⊕ ds`. Reconstruction is linear (changing share `x₁` by
+`δ` changes the result by `λ·δ`, `λ = x₂ / (x₁ + x₂)`) and CRC-32 is affine, so they can fix up
+the secret tag too, then re-encode the share with a correct checksum. They never see the
+secret. -/
+def forge (s : String) (x2 : GF256) (ds : List UInt8) : String :=
+  match Encoding.decode s with
+  | .error _ => s
+  | .ok r =>
+    let len := r.share.ys.length - 4
+    let dt := Crc32.toBytes (Crc32.crc32 ds ^^^ Crc32.crc32 (List.replicate len 0))
+    let delta := (ds ++ dt).map GF256.mk
+    let x1 := r.share.x
+    let w := GF256.inv (x2 * GF256.inv (x1 + x2))
+    encodeRecord .hex
+      { r with share := { r.share with
+          ys := List.zipWith (fun y d => y + d * w) r.share.ys delta } }
+
+/-- A 2-of-4 split of "send 100 to bob". -/
+def sharesC : List String := sharesOf .hex 2 4 "send 100 to bob".toUTF8.toList 33
+
+/-- Share 1 of `sharesC`, forged to turn "100" into "900" when combined with share 2. -/
+def forgedC : String :=
+  forge sharesC[0]! ⟨2⟩ ((List.replicate 15 0).set 5 (('1'.toNat ^^^ '9'.toNat).toUInt8))
 
 /-- All CLI tests. -/
 def cases : List TestCase :=
@@ -140,7 +168,36 @@ def cases : List TestCase :=
       looksHex "qs1-00-11" && !looksHex "acid device wagon" && !looksHex "abandon"⟩,
     ⟨"pipeline: whitespace around shares is fine",
       okEq (recoverSecret [("a", "  " ++ sharesA[0]! ++ "\n"), ("b", sharesA[1]!)])
-        "abc".toUTF8.toList⟩ ] ++
+        "abc".toUTF8.toList⟩,
+    ⟨"forgery (ADR 0008) with exactly k shares still passes: the documented limit",
+      okEq (recoverSecret [("f", forgedC), ("b", sharesC[1]!)]) "send 900 to bob".toUTF8.toList⟩,
+    ⟨"forgery with k + 1 shares is refused",
+      errContains (recoverSecret [("f", forgedC), ("b", sharesC[1]!), ("c", sharesC[2]!)])
+        "wrong or forged"⟩,
+    ⟨"forgery with k + 1 shares: too few to name the odd one out",
+      !errContains (recoverSecret [("f", forgedC), ("b", sharesC[1]!), ("c", sharesC[2]!)])
+        "odd one out"⟩,
+    ⟨"forgery with k + 2 shares: the forged share is named",
+      errContains (recoverSecret [("b", sharesC[1]!), ("forged.txt", forgedC), ("c", sharesC[2]!),
+        ("d", sharesC[3]!)]) "forged.txt is the odd one out"⟩,
+    ⟨"forgery with k + 2 shares: named also when it is last",
+      errContains (recoverSecret [("b", sharesC[1]!), ("c", sharesC[2]!), ("d", sharesC[3]!),
+        ("forged.txt", forgedC)]) "forged.txt is the odd one out"⟩,
+    ⟨"forgery converted to words: still named",
+      match convertShares .words [("f", forgedC)] with
+      | .ok [w] => errContains (recoverSecret [("b", sharesC[1]!), ("words.txt", w),
+          ("d", sharesC[3]!), ("c", sharesC[2]!)]) "words.txt is the odd one out"
+      | _ => false⟩,
+    ⟨"two forged shares among k + 2: still refused",
+      let f2 := forge sharesC[2]! ⟨4⟩ ((List.replicate 15 0).set 0 1)
+      match recoverSecret [("f", forgedC), ("b", sharesC[1]!), ("g", f2), ("d", sharesC[3]!)] with
+      | .ok _ => false
+      | .error msg => (msg.splitOn "wrong or forged").length > 1⟩,
+    ⟨"forgery error messages never contain the secret",
+      match recoverSecret [("b", sharesC[1]!), ("f", forgedC), ("c", sharesC[2]!),
+        ("d", sharesC[3]!)] with
+      | .ok _ => false
+      | .error msg => (msg.splitOn "send").length == 1 && (msg.splitOn "bob").length == 1⟩ ] ++
   ((List.range 25).map fun i =>
     let k := i % 5 + 2
     let n := k + i % 3
