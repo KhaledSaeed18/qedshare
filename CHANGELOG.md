@@ -6,6 +6,54 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+### Added
+- `qedshare verify`: runs every check `combine` runs and reports whether the shares rebuild a
+  secret, without writing the secret anywhere. For testing stored shares.
+- `qedshare info`: describes each share (format, hex or words, set id, index, threshold, secret
+  length) and says whether there are enough of them. Nothing is combined; a share that cannot be
+  read is reported and the rest are still described.
+- `combine -o <file>` / `--out <file>`: writes the secret to a new file for the owner only,
+  instead of stdout. Never overwrites, and a rejected set of shares leaves no file behind.
+- A share file may hold several shares, one per line (what `split` prints), so
+  `qedshare combine shares.txt` works. A word share wrapped over several lines in its own file is
+  still one share. Errors name the line (`shares.txt line 2: checksum mismatch`).
+- `--` ends the options, for file names that start with `-`.
+- CI runs the build, the tests and the end-to-end script on macOS as well as Linux, and checks
+  that the version is the same in `lakefile.toml`, `Version.lean` and `CHANGELOG.md`.
+- The axiom audit also covers the remaining theorems the README names (`GF256.add_comm`,
+  `add_assoc`, `Wordlist.size_words`, `words_injective`, `words_wellFormed`, …) and the six
+  `@[csimp]` theorems that put the fast paths into the compiled code.
+
+### Changed
+- **Bad usage is now exit code 2 in more cases** (it was exit code 1, or silently accepted):
+  a threshold or share count out of range, an unknown option for `combine` or `convert` (it used
+  to be read as a file name), an option given twice (the last one used to win), and a count that
+  is not plain decimal digits (`1_0` used to be read as 10).
+- `split --out-dir` creates a missing directory for the owner only (`rwx------`). An existing
+  directory is left as it is.
+- The secret is read with a limit: `split` stops reading just past 1 MiB instead of loading a
+  file of any size into memory before refusing it.
+
+### Fixed
+- Files written by `split --out-dir` were created with the default access rights and narrowed to
+  the owner only after the share had been written, so the share was briefly readable by others.
+  The rights are now set while the file is still empty, and the file is created so that an
+  existing one is never overwritten, also if it appears after the check.
+- If writing a set of share files failed halfway (disk full, no permission), the files already
+  written were left behind. They are now removed.
+- A byte-order mark at the start of stdin or of a share file made the first share unreadable.
+- A share file that is not text, or a directory given as a file, gave an error that did not name
+  the file.
+- README: the forgery theorems for exactly `k` shares are stated with the honest shares listed
+  first, and perfect secrecy is about secrets of one length (the length is not hidden). Both are
+  now said in the Guarantees table and the threat model.
+- The end-to-end script in CI accepted any failure as a refusal. It now requires exit code 1 and
+  an empty stdout, and exit code 2 for bad usage.
+- `docbuild/postprocess.py`: with an empty base path, fixing the 404 page turned `https://` into
+  `https:/`.
+- `scripts/forge-share.py` and `scripts/cancel-attack.py` print a usage line instead of a
+  traceback when called with wrong arguments.
+
 ## [0.8.0] - 2026-12-03
 
 ### Added
