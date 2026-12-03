@@ -7,7 +7,8 @@ import Tests.Rng
 
 Round trips `combine (split s) = s` over many secrets and parameters, combining from different
 subsets of shares, plus negative tests (too few shares, duplicates, `x = 0`, bad parameters,
-badly shaped randomness).
+badly shaped randomness), and the consistency check on extra shares (ADR 0008): a changed
+share is rejected whenever at least `k` genuine shares are given with it.
 -/
 
 namespace QedShare.Tests.Shamir
@@ -48,6 +49,41 @@ def sampleShares : List Share :=
     | .ok shares => shares
     | .error _ => []
 
+/-- The shares of a `k`-of-`n` split of `secret` (empty if the parameters are invalid). -/
+def splitShares (k n : Nat) (secret : List UInt8) (seed : UInt32) : List Share :=
+  match Params.mk? k n with
+  | none => []
+  | some p =>
+    let s := secret.map GF256.mk
+    match split p s (randFor k s.length seed) with
+    | .ok shares => shares
+    | .error _ => []
+
+/-- XOR byte `b` of a share's payload with `d` (a forged or damaged share when `d ≠ 0`). -/
+def tamper (sh : Share) (b : Nat) (d : UInt8) : Share :=
+  { sh with ys := sh.ys.modify b (· + GF256.mk d) }
+
+/-- Change share number `i` of a list with `tamper`. -/
+def tamperAt (shares : List Share) (i b : Nat) (d : UInt8) : List Share :=
+  shares.modify i (tamper · b d)
+
+/-- Random forgery tests: a `k`-of-`n` split, `m` shares given (`k < m ≤ n`), `bad` of them
+changed (`bad ≤ m − k`, so at least `k` are genuine): `combine` must refuse. -/
+def forgeryCase (i : Nat) (bad : Nat) : TestCase :=
+  let k := i % 6 + 2
+  let n := k + bad + i % 3
+  let m := k + bad + i % (n - k - bad + 1)
+  let len := i % 16 + 1
+  let (secret, seed) := randBytes (i.toUInt32 * 131 + 7) len
+  let (r, _) := randBytes seed (3 * bad)
+  let shares := (splitShares k n secret (i.toUInt32 + 5)).take m
+  let forged := (List.range bad).foldl (fun acc j =>
+    let d := r.getD (3 * j) 1
+    tamperAt acc ((r.getD (3 * j + 1) 0).toNat % m) ((r.getD (3 * j + 2) 0).toNat % len)
+      (if d == 0 then 1 else d)) shares
+  ⟨s!"forgery detected k={k} m={m} len={len} changed≤{bad}",
+    failsWith k forged .inconsistent⟩
+
 /-- All Shamir tests. -/
 def cases : List TestCase :=
   [ ⟨"params 3-of-5 valid", (Params.mk? 3 5).isSome⟩,
@@ -74,7 +110,28 @@ def cases : List TestCase :=
       failsWith 3 (⟨⟨9⟩, [⟨1⟩]⟩ :: sampleShares.take 2) .lengthMismatch⟩,
     ⟨"combine alone cannot detect a wrong share set (why the secret tag exists)",
       match combine 3 [⟨⟨1⟩, [⟨5⟩]⟩, ⟨⟨2⟩, [⟨6⟩]⟩, ⟨⟨3⟩, [⟨7⟩]⟩] with
+      | .ok _ => true | .error _ => false⟩,
+    ⟨"interpolateAt a share's index gives that share's value",
+      interpolateAt ⟨2⟩ [⟨1⟩, ⟨2⟩, ⟨3⟩] [⟨10⟩, ⟨20⟩, ⟨30⟩] == ⟨20⟩⟩,
+    ⟨"interpolateAt 0 agrees with interpolateAtZero",
+      interpolateAt 0 [⟨7⟩, ⟨9⟩, ⟨200⟩] [⟨1⟩, ⟨2⟩, ⟨3⟩]
+        == interpolateAtZero [⟨7⟩, ⟨9⟩, ⟨200⟩] [⟨1⟩, ⟨2⟩, ⟨3⟩]⟩,
+    ⟨"sameBytes: equal lists", sameBytes [⟨1⟩, ⟨2⟩] [⟨1⟩, ⟨2⟩]⟩,
+    ⟨"sameBytes: last byte differs", !sameBytes [⟨1⟩, ⟨2⟩] [⟨1⟩, ⟨3⟩]⟩,
+    ⟨"sameBytes: lengths differ", !sameBytes [⟨1⟩] [⟨1⟩, ⟨0⟩]⟩,
+    ⟨"k + 1 genuine shares accepted (consistency check passes)",
+      roundTrip 3 5 [1, 2, 3] 42 [0, 1, 2, 3]⟩,
+    ⟨"changed share among the first k of k + 1 rejected as inconsistent",
+      failsWith 3 (tamperAt (sampleShares.take 4) 0 1 0x80) .inconsistent⟩,
+    ⟨"changed extra share (after the first k) rejected as inconsistent",
+      failsWith 3 (tamperAt (sampleShares.take 4) 3 2 0x01) .inconsistent⟩,
+    ⟨"two changed shares among k + 2 rejected as inconsistent",
+      failsWith 3 (tamperAt (tamperAt sampleShares 1 0 7) 4 2 9) .inconsistent⟩,
+    ⟨"a changed share among exactly k is not detected by combine (the documented limit)",
+      match combine 3 (tamperAt (sampleShares.take 3) 0 1 0x80) with
       | .ok _ => true | .error _ => false⟩ ] ++
+  ((List.range 40).map (forgeryCase · 1)) ++
+  ((List.range 20).map (forgeryCase · 2)) ++
   ((List.range 60).map fun i =>
     let k := i % 6 + 2
     let n := k + i % 4
