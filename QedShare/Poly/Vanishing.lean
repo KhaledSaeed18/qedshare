@@ -9,7 +9,7 @@ For a list `T` of nonzero points, `vanishing T = Πₜ (1 + x·t⁻¹)`.
 * It equals `0` at every `t ∈ T`, because the factor for `t` is `1 + t·t⁻¹ = 1 + 1 = 0`.
 * It has `|T| + 1` coefficients (degree `|T|`).
 
-This is the polynomial `g` in the proof of `perfect_secrecy` (see `docs/03-theorems.md`).
+This is the polynomial `g` in the proof of `perfect_secrecy` (README, "Guarantees").
 (In characteristic 2, `1 − x/t` and `1 + x/t` are the same thing.)
 -/
 

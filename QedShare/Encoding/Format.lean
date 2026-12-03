@@ -9,7 +9,7 @@ import QedShare.Encoding.Hex
 qs1-<setid>-<k>-<x>-<payload>-<checksum>
 ```
 
-All fields are lowercase hex (`docs/06-share-format.md`):
+All fields are lowercase hex (README, section "Share format"):
 
 | Field      | Bytes      | Meaning                                                |
 |------------|------------|--------------------------------------------------------|

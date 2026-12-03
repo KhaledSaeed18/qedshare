@@ -1,7 +1,7 @@
 name: API docs
 
 # Builds the doc-gen4 HTML docs for the root package (libraries QedShare and QedShareCli) from the
-# nested `docbuild/` package and publishes them to GitHub Pages. See docs/07-development.md §5.
+# nested `docbuild/` package and publishes them to GitHub Pages. See README, "Building".
 on:
   push:
     branches: [main]

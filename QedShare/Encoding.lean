@@ -7,5 +7,5 @@ import QedShare.Encoding.Format
 # Encoding layer
 
 CRC-32, hex, the secret integrity tag, and the `qs1` share text format
-(`docs/06-share-format.md`).
+(README, section "Share format").
 -/
