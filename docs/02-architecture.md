@@ -36,7 +36,7 @@ So `mul` and `add` must be branch-free and table-free. `inv` is only ever applie
 values, so it does not need to be constant-time (it still is, as `a²⁵⁴`, because that is simplest
 to prove).
 
-## Planned folder layout
+## Folder layout
 
 ```
 .
