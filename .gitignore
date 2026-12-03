@@ -21,3 +21,6 @@ build.log
 *.secret
 *.share
 /scratch/
+
+# Planning and design docs are kept locally only (not published)
+/docs/

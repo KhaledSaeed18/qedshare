@@ -12,6 +12,12 @@ just tests. The current phase is tracked in `docs/05-roadmap.md` — read `docs/
 
 ## Read first
 
+**`docs/` is local-only.** It is in `.gitignore` and not on GitHub (it was public until
+2026-12-03, so older commits still contain it). Keep it up to date locally as before, but never
+`git add` it, and never link to it from anything public (README, code comments, CI, articles).
+Public readers get the essentials from the README sections "Guarantees", "What you have to trust",
+"Threat model", "Share format", "Design" and "Building"; keep those in sync with `docs/`.
+
 1. `docs/05-roadmap.md` — what phase we are in and what is next.
 2. `docs/02-architecture.md` — module layout and the pure-core / IO-shell rule.
 3. `docs/03-theorems.md` — the theorem list; keep it in sync with the code.
