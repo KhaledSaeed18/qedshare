@@ -81,7 +81,7 @@ and checks a CRC-32 tag over the secret after rebuilding it.
 | [`docs/03-theorems.md`](docs/03-theorems.md) | What gets proven and how |
 | [`docs/04-threat-model.md`](docs/04-threat-model.md) | Trusted base, assumptions, out-of-scope attacks |
 | [`docs/05-roadmap.md`](docs/05-roadmap.md) | Phased plan with checklists |
-| [`docs/06-share-format.md`](docs/06-share-format.md) | Draft on-disk/text share format |
+| [`docs/06-share-format.md`](docs/06-share-format.md) | Share text format `qs1` (implemented, round trip proven) |
 | [`docs/07-development.md`](docs/07-development.md) | Toolchain install, build commands, Phase 0 plan |
 | [`docs/decisions/`](docs/decisions/) | Architecture decision records |
 | [`docs/references.md`](docs/references.md) | Papers, specs, prior art |
