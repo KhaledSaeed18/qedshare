@@ -61,11 +61,12 @@ exact code the executable runs, not just tests.
 - **Catches forged shares.** Give `combine` one share more than needed and every forgery is
   refused, with no probability at all (`combine_detects_forgery`); with two or more extra shares
   it also names the share that does not fit. With exactly `k` shares, a 32-byte AMD tag over
-  GF(2¹²⁸) in every `qs2` share catches most forgeries, though not all
+  GF(2¹²⁸) and a 16-byte token in every `qs3` share refuse every forgery we know of, including
+  the one that beats the AMD tag alone; the proof for every forging strategy is in progress
   (see [Forged shares](#forged-shares)).
 - **Constant-time-style arithmetic.** GF(2⁸) multiply with no branches and no table lookups on
   secret data, proven equal to the textbook multiply on all 65,536 inputs.
-- **Two share forms.** Compact hex (`qs2-…`) for copy-paste, or **words** for writing on paper,
+- **Two share forms.** Compact hex (`qs3-…`) for copy-paste, or **words** for writing on paper,
   with a proven round trip for both. Hex and word shares mix freely in `combine`.
 - **Fails loudly.** Per-share CRC-32 against typos, a random set id against mixing splits, and the
   AMD tag over the rebuilt secret. Error messages never contain secret bytes.
@@ -88,9 +89,9 @@ Split a secret into 3 shares, any 2 of which rebuild it:
 
 ```console
 $ printf 'correct horse battery staple' | qedshare split -k 2 -n 3
-qs2-9fc026e0-02-01-3c3e5775b00a4fe90172302fd2dbe6193f6d048e18dccf0537fce20dd454c774b232a396a292d9e906be92e46bceb52e4b4da496c1962301041a86b6-f9160b30
-qs2-9fc026e0-02-02-ddcd387cd4b102a9ba55f6cb10cd7191e246a791bbc31096cd736bb5e54566161f73e60b0567a288d7125a4afe9bb078e20228e3c1f4ae1a655f60c4-12e70c72
-qs2-9fc026e0-02-03-829c1d7b01d83960d348b497a736f5e9a95fc66dda3face79bffe5dd034af0c18d4c2c8991348b5e9876ebd98da8b34a85cea539c123d513b395cbea-c1082d94
+qs3-d6ad9f5e-02-01-eb0508c000584bf713c089a95a8756acd5ba10913966f4588956ec28765487d8a229f125d10ffc98d50c3c40e1a01a5ac0fbdfc9df49a9f4cc375eb14e864659db2f34a54a368a2eeb71c63715e55d83a1208a9b859f2b62775ee91d-aefa6c9fcd4c7435a4b960b1683a5195-734c4904
+qs3-d6ad9f5e-02-02-68bb860daf150a959e2a9fdc1b750ae02df38faff9ac662caa3c77ff553c27f8d77a21b48b835562f53a72f289dab25d5f11e12860df5f727f0245afdd42221c9e898c6bf194f949e2f109816b752827d9cfed6b6bd6089c90f9ebfa-fe7bea7609b0309461f476309456a843-d465b1ad
+qs3-d6ad9f5e-02-03-e0d1fcbfca2e3542e585640624d23e2d8c3dfa4cb9eae100421af7b2bded47110d4b9832bd0e32341c28489c580523a92abe0277fcad0df9e7114ca5acf7f7d654ebe4d89803219de5784c1a4105f2b2f163393b3118e03fcd6d1ca7-ce0461d8bce40c0222cf8d4fc072fff8-4d4871f3
 ```
 
 The same, as words:
@@ -98,9 +99,9 @@ The same, as words:
 ```console
 $ printf 'correct horse battery staple' | qedshare split -k 2 -n 3 --words > shares.txt
 $ cat shares.txt
-acquire digital turkey trend cactus oyster mention family penalty divide pilot miss truly opinion …
-acquire digital turkey trend cage bullet trim start situate spirit position upon weapon laptop …
-acquire digital turkey trend cage oyster unlock half bone shoulder spice catalog oak gap …
+adult cup enforce sure cactus purpose gown junk retire chronic gadget praise strike curtain …
+adult cup enforce sure cage come correct tobacco toddler vote surface please never poet …
+adult cup enforce sure cage purity submit injury cheap walk flower execute shaft choice …
 
 $ head -n 2 shares.txt | qedshare combine
 correct horse battery staple
@@ -118,19 +119,19 @@ equally often.
 flowchart LR
     subgraph SPLIT["split -k K -n N"]
         direction TB
-        sec["secret bytes s"] --> tag["append random key x and<br/>AMD tag t = x^(D+2) + Σ sᵢ·xⁱ<br/>(GF(2¹²⁸))"]
+        sec["secret bytes s"] --> tag["append random token coefficients G,<br/>key x and AMD tag<br/>t = x^(D+2) + Σ mᵢ·xⁱ over m = s ‖ G<br/>(GF(2¹²⁸))"]
         tag --> poly["one random polynomial per byte<br/>f(x) = byte + r₁x + … + r₍ₖ₋₁₎xᵏ⁻¹"]
         rng[("OS random<br/>bytes")] -.-> poly
         poly --> eval["evaluate at x = 1 … N<br/>(Horner, GF(2⁸))"]
     end
-    eval --> s1["share 1"]
-    eval --> s2["share 2"]
+    eval --> s1["share 1<br/>+ token G(1)"]
+    eval --> s2["share 2<br/>+ token G(2)"]
     eval --> sd["…"]
-    eval --> sn["share N"]
+    eval --> sn["share N<br/>+ token G(N)"]
     subgraph COMBINE["combine (any K shares)"]
         direction TB
         chk["decode and check<br/>each share"] --> lag["Lagrange interpolation<br/>at x = 0, per byte"]
-        lag --> tagchk["check the AMD tag"]
+        lag --> tagchk["check the AMD tag,<br/>then every share's token"]
     end
     s1 --> chk
     sn --> chk
@@ -139,8 +140,8 @@ flowchart LR
 
 Arithmetic is byte-wise in GF(2⁸) with the AES polynomial `x⁸ + x⁴ + x³ + x + 1` (`0x11B`):
 addition is XOR, and multiplication is a branch-free shift-and-add loop with no lookup tables.
-The AMD tag (see [Forged shares](#forged-shares)) is computed in GF(2¹²⁸), built from GF(2⁸) by
-four quadratic extensions, so it uses the same branch-free multiply.
+The AMD tag and the share tokens (see [Forged shares](#forged-shares)) are computed in GF(2¹²⁸),
+built from GF(2⁸) by four quadratic extensions, so they use the same branch-free multiply.
 
 ## Usage
 
@@ -163,14 +164,14 @@ qedshare convert --hex shares/share-2.txt                               # words 
 |-------|-------|
 | Threshold and share count | `2 ≤ k ≤ n ≤ 255` |
 | Secret size | up to **1 MiB** (a 1 MiB split, or combine from `k` shares, takes well under a second; each extra share adds about a third of a second) |
-| Secret size for word shares | up to **223 bytes** (old `qs1` word shares: 251) |
+| Secret size for word shares | up to **223 − 16k bytes** for threshold `k` (191 for `k = 2`, 175 for `k = 3`, 15 for `k = 13`); none for `k ≥ 14`, use hex. Old `qs2` word shares: 223, `qs1`: 251 |
 | Exit codes | `0` success · `1` error (unreadable input, rejected shares) · `2` bad usage |
 
 > [!TIP]
 > **Bring one share more than you need.** With `k + 1` or more shares, `combine` checks that the
 > shares all fit together, which refuses every forged or wrong share with certainty. With exactly
-> `k`, the AMD tag catches most forgeries but not all: forgers holding `k − 1` shares can beat it
-> when two or more honest shares are present (see [Forged shares](#forged-shares)).
+> `k`, the AMD tag and the share tokens are what is left, and their proof is still partial (see
+> [Forged shares](#forged-shares)).
 
 > [!TIP]
 > Shamir sharing is meant for keys and passwords. To protect a large file, encrypt it with a
@@ -187,7 +188,7 @@ list): it is read from stdin or a file only.
 
 ```mermaid
 flowchart LR
-    rec["share record<br/>(same as qs2)"] --> bytes["bytes<br/>2 ‖ setid ‖ k ‖ x ‖ len ‖ payload ‖ crc32"]
+    rec["share record<br/>(same as qs3)"] --> bytes["bytes<br/>3 ‖ setid ‖ k ‖ x ‖ len ‖ payload ‖ token ‖ crc32"]
     bytes --> bits["bits<br/>most significant first"]
     bits --> groups["groups of 11 bits<br/>last one padded with 0"]
     groups --> words["one word per group<br/>words[0 … 2047]"]
@@ -198,13 +199,14 @@ flowchart LR
 - **Helpful errors.** A typo is reported by position (`word 4 is not in the word list`); the word
   itself is never echoed.
 - **Same record as hex.** A word share carries exactly the data of its hex form (set id, `k`,
-  `x`, payload, checksum), so `convert` is lossless both ways and every check still applies.
-- **Length.** A secret of `L` bytes becomes `⌈8·(L + 44) / 11⌉` words (12 bytes of header and
-  checksum, 32 bytes of AMD key and tag):
+  `x`, payload, token, checksum), so `convert` is lossless both ways and every check still applies.
+- **Length.** With threshold `k`, a secret of `L` bytes becomes `⌈8·(L + 60 + 16k) / 11⌉` words
+  (12 bytes of header and checksum, 32 bytes of AMD key and tag, `16k` bytes of token
+  coefficients, 16 bytes of token). For `k = 2`:
 
-  | Secret | 16 bytes | 28 bytes | 32 bytes | 64 bytes | 223 bytes (max) |
+  | Secret | 16 bytes | 28 bytes | 32 bytes | 64 bytes | 191 bytes (max) |
   |--------|---------:|---------:|---------:|---------:|----------------:|
-  | Words per share | 44 | 53 | 56 | 79 | 195 |
+  | Words per share | 79 | 88 | 91 | 114 | 206 |
 
 > [!NOTE]
 > **All shares of one split start with the same 4 words.** The first 44 bits are the format
@@ -235,6 +237,8 @@ flowchart LR
 | 11 | The tower GF(2⁸) ⊂ GF(2¹⁶) ⊂ … ⊂ GF(2¹²⁸) used by the AMD tag is a field with 2¹²⁸ elements, and scaling by a byte is multiplication by that byte | `GF2_128.isField`, `GF2_128.card`, `Quad.instField`, `trace_eq_zero_of_root`, `scale_eq_embed_mul` | ✅ proven |
 | 12 | AMD tag: decoding a correctly tagged secret gives it back; and for every secret and every change `E ↦ a·E + Δ` (`a ≠ 0`) other than the identity, at most `D + 2` of the 2¹²⁸ keys let the changed bytes pass the tag check | `Amd.decode_encode`, `Amd.amd_detect` (with `Amd.chooseD_spec`) | ✅ proven |
 | 13 | End to end, for `qs2`, over all randomness: with forgers holding the shares at `T` (at most `k − 1`) and handing in any shares built from them, next to honest shares, `combine` accepts changed bytes for at most a `(D + 2) / 2¹²⁸` fraction of random choices, **if** only one honest share is given **or** every forged share uses an index in `T` | `Shamir.combine_detects_forgery_whp` (with `rebuild_eq`: the rebuilt bytes are `a·E + Δ`) | ✅ proven |
+| 14 | `qs3` share tokens: decoding a correctly tagged secret with the tokens of its own token polynomial gives the secret back | `Token.decode_encode` | ✅ proven |
+| 15 | End to end, for `qs3`, over all randomness: the same bound **with no case condition** (any number of honest shares, any forged indices), and `k − 1` shares with their tokens still reveal nothing about the secret | — | 🚧 in progress |
 
 All names are in the `QedShare` namespace. Each one is in the
 [API docs](https://khaledsaeed18.github.io/qedshare/) with its exact statement, a plain-English
@@ -328,10 +332,10 @@ the kernel checks itself and which adds no axiom.
 |----------|---------|
 | Holds up to `k − 1` shares | Perfect secrecy (`perfect_secrecy`, `perfect_secrecy_card`) |
 | Supplies a corrupted or mistyped share | Per-share CRC-32 rejects it before combining (catches accidents, not attacks) |
-| Forges or changes their own share on purpose | With `k + 1` or more shares: refused, for every forgery (`combine_detects_forgery`), and named when `k + 2` or more are given. With exactly `k` `qs2` shares: refused by the AMD tag except with probability at most `(D + 2) / 2¹²⁸`, in the cases below; **not detected** when forgers holding `k − 1` shares hand in a share under a new index next to two or more honest shares. With exactly `k` old `qs1` shares: **not detected** |
+| Forges or changes their own share on purpose | With `k + 1` or more shares: refused, for every forgery (`combine_detects_forgery`), and named when `k + 2` or more are given. With exactly `k` `qs3` shares: the AMD tag and the share tokens; every known attack is refused (tested in CI), and the proof for every strategy is in progress. With exactly `k` old `qs2` shares: refused by the AMD tag except with probability at most `(D + 2) / 2¹²⁸`, in the cases below; **not detected** when forgers holding `k − 1` shares hand in a share under a new index next to two or more honest shares. With exactly `k` old `qs1` shares: **not detected** |
 | Mixes shares from two different splits | Random set id in every share; a mismatch is rejected |
 | Supplies duplicate shares, too few shares, or `x = 0` | `combine_rejects_duplicates`, `combine_rejects_too_few`, `combine_rejects_zero_index` |
-| A wrong share set gets past the checks above | The AMD tag (`qs2`; CRC-32 for `qs1`), split together with the secret, is checked after combining |
+| A wrong share set gets past the checks above | The AMD tag (`qs2`, `qs3`; CRC-32 for `qs1`), split together with the secret, is checked after combining, then (`qs3`) every share's token |
 | Measures timing of `split` / `combine` | Branch-free, table-free GF(2⁸) `add`/`mul` on secret data (best effort, not proven) |
 | Reads shell history or the process list | The secret is never a command-line argument: stdin or a file only |
 
@@ -339,7 +343,7 @@ What `combine` checks, in order, before it writes a single byte:
 
 ```mermaid
 flowchart TD
-    in["each input line or file"] --> form{"starts with qs2- or qs1-?"}
+    in["each input line or file"] --> form{"starts with qs3-, qs2- or qs1-?"}
     form -- yes --> hex["decode hex"]
     form -- no --> wd["look up words<br/>(case, 4-letter prefixes)"]
     hex --> crc{"share CRC-32 ok?"}
@@ -354,11 +358,13 @@ flowchart TD
     fit -- yes --> lag["Lagrange interpolation at x = 0"]
     lag --> tag{"AMD tag ok?<br/>(qs1: CRC-32 tag)"}
     tag -- no --> rej
-    tag -- yes --> ok(["write the secret: exit 0"])
+    tag -- yes --> tok{"qs3: every share's token<br/>equals G(x)?"}
+    tok -- no --> rej
+    tok -- yes --> ok(["write the secret: exit 0"])
 ```
 
 Only the secret bytes, the random coefficients and the share payloads are secret. Share indices,
-`k`, `n`, the set id and the checksums are public, so `inv` (applied only to share indices) does not
+`k`, `n`, the set id and the checksums are public (a share's token is as secret as its payload), so `inv` (applied only to share indices) does not
 need to be constant-time (it is anyway).
 
 ### Forged shares
@@ -371,13 +377,17 @@ return a secret of their choice. They can also hand in a share under a different
 [`scripts/cancel-attack.py`](scripts/cancel-attack.py) do this, and CI runs them against the
 real binary on every push:
 
-| Shares given to `combine` | `qs2` (current) | `qs1` (old) |
-|---------------------------|-----------------|-------------|
-| `k + 1`, at least `k` of them genuine | refused: "at least one of them is wrong or forged" | same |
-| `k + 2` or more, at least `k` genuine | refused, and the forged share is named as the odd one out | same |
-| exactly `k`, only one of them honest | refused: "integrity check failed", except with probability ≤ `(D + 2) / 2¹²⁸` | the forged secret is returned |
-| exactly `k`, the forgers' shares and the indices they hand in cover at most `k − 1` indices | refused, except with probability ≤ `(D + 2) / 2¹²⁸` | the forged secret is returned |
-| exactly `k`, two or more honest, forgers hold `k − 1` shares and use a new index | **the forgers' chosen secret is returned** | same |
+| Shares given to `combine` | `qs3` (current) | `qs2` (v0.6.0) | `qs1` (old) |
+|---------------------------|-----------------|----------------|-------------|
+| `k + 1`, at least `k` of them genuine | refused: "at least one of them is wrong or forged" | same | same |
+| `k + 2` or more, at least `k` genuine | refused, and the forged share is named as the odd one out | same | same |
+| exactly `k`, only one of them honest | refused: "integrity check failed"¹ | refused, except with probability ≤ `(D + 2) / 2¹²⁸` | the forged secret is returned |
+| exactly `k`, the forgers' shares and the indices they hand in cover at most `k − 1` indices | refused¹ | refused, except with probability ≤ `(D + 2) / 2¹²⁸` | the forged secret is returned |
+| exactly `k`, two or more honest, forgers hold `k − 1` shares and use a new index (the cancel attack) | refused: "integrity check failed"¹ | **the forgers' chosen secret is returned** | same |
+
+¹ Checked by the tests and by CI with the scripts above. The proof that `qs3` refuses every
+forging strategy, except with probability at most `(D + 2) / 2¹²⁸`, is in progress (theorem 15
+in [Guarantees](#guarantees)); until it is done, the proven bound is the `qs2` one.
 
 So **bring at least one share more than the threshold** whenever you combine. The refusal with
 `k + 1` is certain, not probabilistic, and holds whenever at least `k` of the given shares are
@@ -399,12 +409,19 @@ of Cramer, Dodis, Fehr, Padró and Wichs (EUROCRYPT 2008), adapted to the `a ≠
 - When the forgers know or use at most `k − 1` indices, `a = 1` (the textbook case).
 - `combine_detects_forgery_whp` proves both cases end to end, counting over every key and every
   choice of split randomness, for every forging strategy, with any number of shares given.
-- **The gap.** Forgers who hold `k − 1` shares know everything about the split except the secret
-  itself. With two honest shares in the set, they can pick a new index for their own share so that
-  the honest terms cancel: `a = 0`. The rebuilt bytes then no longer depend on the secret at all,
-  and the forgers make them a valid tagged encoding of a secret of their choice. No tag inside the
-  secret can catch this. [`scripts/cancel-attack.py`](scripts/cancel-attack.py) does it, and CI
-  checks that it still works, so this paragraph stays true.
+- **The gap in `qs2`.** Forgers who hold `k − 1` shares know everything about the split except
+  the secret itself. With two honest shares in the set, they can pick a new index for their own
+  share so that the honest terms cancel: `a = 0`. The rebuilt bytes then no longer depend on the
+  secret at all, and the forgers make them a valid tagged encoding of a secret of their choice. No
+  tag inside the secret can catch this. [`scripts/cancel-attack.py`](scripts/cancel-attack.py)
+  does it; the tests check that it still beats `qs2`.
+- **Share tokens (`qs3`) close it.** `split` also draws a random polynomial `G` of degree `k − 1`
+  over GF(2¹²⁸), shares its `k` coefficients with the secret (inside the AMD tag), and gives share
+  `i` the token `G(i)` (16 bytes, not interpolated). `combine` rebuilds `G` and checks every given
+  share's token. Forgers with `k − 1` shares see `k − 1` values of `G`, so its value at any other
+  index is uniform to them: when the honest terms cancel, the honest shares' tokens do not fit the
+  forgers' `G`, and a share under a new index needs a token they cannot predict. CI runs the
+  cancel attack against `qs3` and checks that it is refused.
 
 <details>
 <summary><b>Why not Feldman verifiable secret sharing?</b></summary>
@@ -427,44 +444,47 @@ secret).
 
 </details>
 
-**Out of scope:** with exactly `k` shares, the gap above and forged old `qs1` shares; a compromised OS, RNG,
+**Out of scope:** with exactly `k` shares, the gap above in old `qs2` shares and forged old `qs1`
+shares; a compromised OS, RNG,
 compiler or machine; the secret staying in memory or swap after exit; physical side channels.
 
 ## Share format
 
-### Hex (`qs2`, and the older `qs1`)
+### Hex (`qs3`, and the older `qs2` and `qs1`)
 
 ```
-qs2-<setid>-<k>-<x>-<payload>-<checksum>      e.g. qs2-9fc026e0-02-01-3c3e5775…-f9160b30
+qs3-<setid>-<k>-<x>-<payload>-<token>-<checksum>   e.g. qs3-7447effe-02-01-e89bd773…-217f6fd2…-01df83ab
 ```
 
 | Field | Meaning |
 |-------|---------|
-| `qs2` | Format tag and version |
+| `qs3` | Format tag and version |
 | `setid` | 4 random bytes, the same for all shares of one split |
 | `k` | Threshold (1 byte) |
 | `x` | Share index, `1…255`, never `0` (1 byte) |
-| `payload` | `f(x)` for each byte of `secret ‖ key ‖ tag` (the AMD key and tag, 16 bytes each) |
-| `checksum` | CRC-32 over `0x02 ‖ setid ‖ k ‖ x ‖ payload`; detects corruption of this share |
+| `payload` | `f(x)` for each byte of `secret ‖ G ‖ key ‖ tag` (`G`: the `k` token coefficients, 16 bytes each; the AMD key and tag, 16 bytes each) |
+| `token` | `G(x)`, 16 bytes |
+| `checksum` | CRC-32 over `0x03 ‖ setid ‖ k ‖ x ‖ payload ‖ token`; detects corruption of this share |
 
 Every field is lowercase hex; decoding also accepts uppercase. `n` is not stored (combining does
-not need it). `split` always writes `qs2`. `combine` still reads `qs1` shares, where the payload
-is `secret ‖ CRC-32(secret)` and the checksum has no version byte, and refuses a set that mixes
-the two formats.
+not need it). `split` always writes `qs3`. `combine` still reads `qs2` shares (no token field;
+payload `secret ‖ key ‖ tag`, checksum over `0x02 ‖ setid ‖ k ‖ x ‖ payload`) and `qs1` shares
+(payload `secret ‖ CRC-32(secret)`, checksum with no version byte), and refuses a set that mixes
+formats.
 
-### Words (version 2, and the older version 1)
+### Words (version 3, and the older versions 2 and 1)
 
 ```
-bytes = version(1) ‖ setid(4) ‖ k(1) ‖ x(1) ‖ len(1) ‖ payload(len) ‖ crc32(4)
+bytes = version(1) ‖ setid(4) ‖ k(1) ‖ x(1) ‖ len(1) ‖ payload(len) ‖ token(16) ‖ crc32(4)
 words = bytes as 11-bit groups (most significant bit first, last group padded with zero bits),
         each group written as words[group], separated by single spaces
 ```
 
 | Field | Meaning |
 |-------|---------|
-| `version` | `0x02` for `qs2` shares, `0x01` for `qs1` shares |
-| `setid`, `k`, `x`, `payload` | As in the hex form |
-| `len` | Payload length in bytes (`≤ 255`, hence secrets `≤ 223` bytes, or `≤ 251` for version 1); needed because two byte lengths can fill the same number of words |
+| `version` | `0x03` for `qs3` shares, `0x02` for `qs2`, `0x01` for `qs1` |
+| `setid`, `k`, `x`, `payload`, `token` | As in the hex form (`token` only in version 3) |
+| `len` | Payload length in bytes (`≤ 255`, hence secrets `≤ 223 − 16k` bytes, `≤ 223` for version 2, `≤ 251` for version 1); needed because two byte lengths can fill the same number of words |
 | `crc32` | CRC-32 over all bytes before it |
 
 Decoding accepts any whitespace, any case and 4-letter abbreviations, then checks, in order: every
@@ -530,13 +550,13 @@ QedShare/            pure core (no IO, no Mathlib)
   Field/             GF256 type, constant-time multiply, inverse, field laws, GF(2¹²⁸) tower
   Poly/              polynomials as coefficient lists, Horner eval, Lagrange, vanishing polynomial
   Shamir/            parameters, split, combine, perfect secrecy
-  Encoding/          CRC-32, secret tag, AMD tag, hex, qs1/qs2 format, word list, bit packing, word shares
+  Encoding/          CRC-32, secret tag, AMD tag, share tokens, hex, qs1/qs2/qs3 format, word list, bit packing, word shares
 QedShareCli/         IO shell: argument parsing, files, stdin/stdout, OS randomness
 Tests/               known-answer, round-trip and negative tests (`lake test`)
 proofs/              separate package with Mathlib: combine_split, perfect_secrecy_card, amd_detect,
                      combine_detects_forgery_whp, axiom audit
 docbuild/            separate package that runs doc-gen4 for the API docs
-scripts/             forge-share.py: the forged-share attack from the threat model (used by CI)
+scripts/             forge-share.py, cancel-attack.py: the forged-share attacks from the threat model (used by CI)
 .github/workflows/   CI (build, tests, end-to-end, proofs) and API docs deployment
 ```
 
@@ -548,7 +568,7 @@ scripts/             forge-share.py: the forged-share attack from the threat mod
 |---------|--------------|
 | `lake build --wfail` | Library and CLI; every warning (including `sorry`) is an error |
 | `lake exe qedshare --help` | Run the CLI |
-| `lake test` | 414 known-answer, round-trip, negative and forgery tests |
+| `lake test` | 435 known-answer, round-trip, negative and forgery tests |
 | `cd proofs && lake exe cache get && lake build --wfail` | Mathlib proofs and the axiom audit (slow the first time) |
 | `cd docbuild && lake build QedShare:docs QedShareCli:docs` | API docs into `docbuild/.lake/build/doc` |
 
@@ -559,8 +579,8 @@ and `docbuild/`). On every push, CI:
 2. checks the word list against the official BIP-39 SHA-256;
 3. runs an end-to-end script: hex and word round trips, mixed forms, `convert` both ways, the
    1 MiB limit, rejection of too few, damaged, mistyped and binary input, and the forged share
-   (a forged or relabelled `qs2` share refused with exactly `k`, refused with `k + 1`, named with
-   `k + 2`);
+   (a forged or relabelled `qs3` share refused with exactly `k`, refused with `k + 1`, named with
+   `k + 2`), and the cancel attack refused by the share tokens;
 4. builds `proofs/`, including the axiom audit;
 5. rebuilds the API docs and publishes them to GitHub Pages.
 

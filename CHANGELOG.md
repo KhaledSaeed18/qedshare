@@ -6,6 +6,22 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+### Added
+- **`qs3` shares with share tokens** (closes the cancel-attack gap of `qs2` in practice; the proof
+  is in progress). `split` draws a random polynomial `G` of degree `k − 1` over GF(2¹²⁸), shares
+  its `k` coefficients with the secret (the AMD tag covers `s ‖ G`), and gives every share a
+  16-byte token `G(x)`. `combine` rebuilds `G` and checks every given share's token. The hex form
+  gains a token field (`qs3-<setid>-<k>-<x>-<payload>-<token>-<checksum>`); word shares version 3
+  carry the token before the CRC. Overhead: `16k + 16` bytes per share.
+- `Token.decode_encode`: a correctly tagged secret with the tokens of its own polynomial decodes.
+- `scripts/cancel-attack.py` handles `qs3`; CI checks that the cancel attack is now refused, and
+  the tests check that it still beats `qs2`.
+
+### Changed
+- `split` writes `qs3`. `combine` reads `qs1`, `qs2` and `qs3`, and refuses a set that mixes them.
+- Word shares hold secrets of at most `223 − 16k` bytes for threshold `k`; there are no word
+  shares for `k ≥ 14` (`split --words` says so and suggests hex).
+
 ## [0.6.0] - 2026-12-03
 
 ### Added
