@@ -92,7 +92,9 @@ def fix_404(doc, base):
     page = re.sub(r'(href|src)="\./', rf'\1="{base}/', page)
     page = page.replace('SITE_ROOT="./"', f'SITE_ROOT="{base}/"')
     page = page.replace("form.action='./", f"form.action='{base}/")
-    page = page.replace(f"{base}//", f"{base}/")
+    # A base that ends in "/" would give "//"; never touch the "//" of "https://" (base "").
+    if base:
+        page = page.replace(f"{base}//", f"{base}/")
     if '"./' in page or "'./" in page:
         fail("404.html still has relative paths")
     path.write_text(page, encoding="utf-8")
