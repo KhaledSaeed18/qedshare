@@ -22,7 +22,7 @@ their secret. One honest share cannot be cancelled this way (README).
 
 On qs3 shares the forged share also needs a token: the forgers give it G*(z), the value at z of
 the token polynomial in their own E*. But every honest share's token is G(h) for the dealer's G,
-which E* does not contain, so `combine` refuses (ADR 0010; the theorem in proofs/). A token is a
+which E* does not contain, so `combine` refuses (`combine_detects_forgery_tok` in proofs/). A token is a
 polynomial over GF(2^128) evaluated at an index from GF(2^8); multiplying by a GF(2^8) element
 acts on each of the 16 bytes separately, so it is computed byte by byte here.
 """
@@ -69,6 +69,8 @@ def parse(line):
 
 
 def main():
+    if len(sys.argv) != 4:
+        sys.exit('usage: cancel-attack.py MINE OWN HONEST_INDICES   (e.g. mine.txt own.txt 3,4)')
     mine = [parse(l) for l in open(sys.argv[1]) if l.strip()]
     own = [parse(l) for l in open(sys.argv[2]) if l.strip()]
     honest = [int(h) for h in sys.argv[3].split(',')]
@@ -78,6 +80,8 @@ def main():
     n = len(mine[0][3])
     if len(C) != k - 1 or len(honest) < 2 or any(len(o[3]) != n for o in own):
         sys.exit('need k - 1 own shares, two or more honest indices, equal lengths')
+    if len(own) != k or any(s[4] != tag for s in mine + own):
+        sys.exit('OWN must hold k shares, and all shares must have one format')
     # E*: the forgers' own tagged secret, rebuilt from their own split.
     ox = [o[2] for o in own]
     target = [0] * n

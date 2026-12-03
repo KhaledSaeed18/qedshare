@@ -58,7 +58,14 @@ def fields(tag, sid, kk, x, payload, token):
     return '-'.join(out + [checksum(tag, sid, int(kk, 16), x, payload, token)])
 
 
+USAGE = ('usage: forge-share.py OTHER_X OFFSET XOR_HEX < share   (change the rebuilt secret)\n'
+         '       forge-share.py --relabel NEW_X < share           (hand it in under another index)')
+
+
 def main():
+    args = sys.argv[1:]
+    if not (len(args) == 2 and args[0] == '--relabel') and len(args) != 3:
+        sys.exit(USAGE)
     parts = sys.stdin.readline().strip().split('-')
     tag = parts[0]
     if tag not in VERSION or len(parts) != (7 if tag == 'qs3' else 6):
@@ -67,10 +74,17 @@ def main():
     token = bytes.fromhex(parts[5]) if tag == 'qs3' else b''
     k, x = int(kk, 16), int(xx, 16)
     payload = bytes.fromhex(payload_hex)
-    if sys.argv[1] == '--relabel':
-        print(fields(tag, sid, kk, int(sys.argv[2]), payload, token))
+    if args[0] == '--relabel':
+        if not 1 <= int(args[1]) <= 255:
+            sys.exit('NEW_X must be between 1 and 255')
+        print(fields(tag, sid, kk, int(args[1]), payload, token))
         return
-    other_x, offset, xor = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3], 16)
+    other_x, offset, xor = int(args[0]), int(args[1]), int(args[2], 16)
+    secret_len = len(payload) - 4 if tag == 'qs1' else len(payload)
+    if not 1 <= other_x <= 255 or other_x == x:
+        sys.exit("OTHER_X must be between 1 and 255 and differ from the share's own index")
+    if not 0 <= offset < secret_len or not 0 <= xor <= 255:
+        sys.exit(f'OFFSET must be below {secret_len} and XOR_HEX one byte')
     if tag == 'qs1':                             # the payload is secret || CRC-32 tag
         length = len(payload) - 4
         ds = bytearray(length)
