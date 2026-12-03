@@ -10,6 +10,9 @@ deterministically. `QedShareCli.Main` only reads input, fetches OS randomness, a
 * `makeShares`: secret bytes + random bytes → share strings (`qs3-…` hex or BIP-39 words)
 * `recoverSecret`: share strings (hex, words, or a mix) → secret bytes
 * `convertShares`: share strings → the same shares in the other form
+* `verifyShares`: share strings → "they rebuild a secret", without returning the secret
+* `describeShares`: share strings → what each share says about itself (`info`)
+* `stdinShares`, `fileShares`: the text of stdin or of a file → labelled share strings
 
 Error messages never contain secret bytes or share payloads.
 -/
@@ -247,5 +250,103 @@ def convertShares (form : ShareForm) (inputs : List (String × String)) :
       throw s!"{label}: this share is too long for words (its secret is over \
         {maxWordsSecretBytes r.k.toNat r.fmt} bytes); keep it in hex"
     pure (encodeRecord form r)
+
+/-! ## Checking and describing shares -/
+
+/-- Check that the shares rebuild a secret, exactly as `recoverSecret` does, and say so without
+returning the secret: the message only has the number of shares and the secret's length. -/
+def verifyShares (inputs : List (String × String)) : Except String String := do
+  let secret ← recoverSecret inputs
+  let weak : Bool := match inputs with
+    | (label, s) :: _ =>
+      match decodeShare label s with
+      | .ok r => r.fmt == .v1 && inputs.length ≤ r.k.toNat
+      | .error _ => false
+    | [] => false
+  let note := if weak then
+      " (old qs1 shares: with exactly the threshold number of shares only accidental damage is \
+        detected, not forgery)"
+    else ""
+  pure s!"ok: the {inputs.length} shares fit together and rebuild a secret of \
+    {secret.length} bytes{note}"
+
+/-- The name of a share format: `qs1`, `qs2` or `qs3`. -/
+def fmtName (fmt : Fmt) : String := String.ofList (tag fmt)
+
+/-- A set id as 8 hex digits, as in the hex form of a share. -/
+def setIdHex (setId : UInt32) : String := String.ofList (Hex.encode (Crc32.toBytes setId))
+
+/-- What one share says about itself. Everything here is written in the clear in the share, so
+none of it is secret. -/
+def describeRecord (isHex : Bool) (r : ShareRecord) : String :=
+  let extra := tagBytes r.fmt r.k.toNat
+  let size := if r.share.ys.length < extra then
+      s!"payload of {r.share.ys.length} bytes (too short for {fmtName r.fmt})"
+    else s!"secret of {r.share.ys.length - extra} bytes"
+  s!"{fmtName r.fmt} {if isHex then "hex" else "word"} share, set {setIdHex r.setId}, \
+    index {r.share.x.val.toNat}, threshold {r.k.toNat}, {size}"
+
+/-- Describe each share (`info`), then say whether there are enough of them. Unlike `combine`,
+this keeps going past a share that cannot be read; the `Bool` is `false` if there was one.
+Nothing is combined, so no secret is rebuilt, and whether the shares fit together is not checked
+(`verifyShares` does that). -/
+def describeShares (inputs : List (String × String)) : Except String (List String × Bool) := do
+  if inputs.isEmpty then throw "no shares given"
+  let decoded := inputs.map fun (label, s) => (label, looksHex (trimWs s), decodeShare label s)
+  let lines := decoded.map fun (label, isHex, d) =>
+    match d with
+    | .ok r => s!"{label}: {describeRecord isHex r}"
+    | .error msg => msg
+  let records := decoded.filterMap fun (_, _, d) => d.toOption
+  let allRead := records.length == inputs.length
+  let summary := match records with
+    | [] => "no readable share"
+    | first :: _ =>
+      if records.all fun r => r.setId == first.setId && r.k == first.k && r.fmt == first.fmt then
+        let have_ := (records.map (·.share.x)).eraseDups.length
+        let k := first.k.toNat
+        let count := if have_ == 1 then "1 share" else s!"{have_} different shares"
+        if have_ ≥ k then
+          s!"{count} of set {setIdHex first.setId}: enough to rebuild the secret (threshold {k})"
+        else
+          s!"{count} of set {setIdHex first.setId}: {k - have_} more needed to rebuild the \
+            secret (threshold {k})"
+      else
+        "the shares are not all from the same split (set id, threshold or format differ)"
+  pure (lines ++ [summary], allRead)
+
+/-! ## From input text to share strings -/
+
+/-- Remove a leading byte-order mark, which some editors put at the start of a text file. -/
+def dropBom (s : String) : String :=
+  match s.toList with
+  | '﻿' :: cs => String.ofList cs
+  | _ => s
+
+/-- The non-blank lines of a text, each with its line number (counting from 1). -/
+def numberedLines (text : String) : List (Nat × String) :=
+  (((dropBom text).splitOn "\n").zipIdx.filter fun (l, _) => !(trimWs l).isEmpty).map
+    fun (l, i) => (i + 1, l)
+
+/-- The shares on stdin: one per non-blank line, labelled by line number. -/
+def stdinShares (text : String) : List (String × String) :=
+  (numberedLines text).map fun (n, l) => (s!"stdin line {n}", l)
+
+/-- The shares in the file `name` with contents `text`.
+
+A file usually holds one share, and a word share may be wrapped over several lines, so the whole
+file is one share when it has a single non-blank line or reads as one share. A file may also hold
+several shares, one per line (what `split` prints): that is how it is read when every line looks
+like a hex share, or when the file as a whole is not a share but at least one of its lines is.
+Then each share is labelled with its line number. -/
+def fileShares (name text : String) : List (String × String) :=
+  let text := dropBom text
+  let lines := numberedLines text
+  let perLine := lines.map fun (n, l) => (s!"{name} line {n}", l)
+  if lines.length ≤ 1 then [(name, text)]
+  else if lines.all fun (_, l) => looksHex (trimWs l) then perLine
+  else if (decodeShare name text).toBool then [(name, text)]
+  else if perLine.any fun (label, l) => (decodeShare label l).toBool then perLine
+  else [(name, text)]
 
 end QedShare.Cli

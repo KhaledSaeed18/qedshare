@@ -6,7 +6,8 @@ import Tests.Rng
 /-!
 # CLI tests
 
-Argument parsing and the pure split → share strings → combine pipeline, without any IO.
+Argument parsing, turning input text into share strings (`stdinShares`, `fileShares`), and the
+pure split → share strings → combine pipeline (with `verify` and `info`), without any IO.
 Includes the forgery from [README: Forged shares](https://github.com/KhaledSaeed18/qedshare#forged-shares): a shareholder who changes
 their own share so that `combine` returns a chosen different secret. On old `qs1` shares, with
 exactly `k` shares it passes every CRC check (the documented limit of `qs1`); on `qs2` shares the
@@ -64,6 +65,9 @@ def sharesOf (form : ShareForm) (k n : Nat) (secret : List UInt8) (seed : UInt32
 def sharesA : List String :=
   match makeShares 2 3 "abc".toUTF8.toList (randBytes 1 (randomBytesNeeded 2 3)).1 [1, 2, 3, 4] with
   | .ok s => s | .error _ => []
+
+/-- The same kind of split of "abc", written as words. -/
+def wordsA : List String := sharesOf .words 2 3 "abc".toUTF8.toList 1
 
 /-- Shares of another 2-of-3 split of "abc". -/
 def sharesB : List String :=
@@ -200,10 +204,129 @@ def cases : List TestCase :=
     ⟨"args: non-numeric threshold is an error",
       (parseArgs ["split", "-k", "x", "-n", "5"]).toBool == false⟩,
     ⟨"args: unknown command is an error", (parseArgs ["frobnicate"]).toBool == false⟩,
-    ⟨"args: combine with files", okEq (parseArgs ["combine", "a", "b"]) (.combine ["a", "b"])⟩,
+    ⟨"args: combine with files", okEq (parseArgs ["combine", "a", "b"]) (.combine ["a", "b"] none)⟩,
     ⟨"args: split --help shows help", okEq (parseArgs ["split", "--help"]) .help⟩,
     ⟨"args: split -k 2 -h shows help", okEq (parseArgs ["split", "-k", "2", "-h"]) .help⟩,
     ⟨"args: combine --help shows help", okEq (parseArgs ["combine", "--help"]) .help⟩,
+    ⟨"args: combine -o names the output file",
+      okEq (parseArgs ["combine", "-o", "s.bin", "a"]) (.combine ["a"] (some "s.bin")) &&
+        okEq (parseArgs ["combine", "a", "--out", "s.bin"]) (.combine ["a"] (some "s.bin"))⟩,
+    ⟨"args: combine --out without a value, or twice, is an error",
+      (parseArgs ["combine", "a", "--out"]).toBool == false &&
+        (parseArgs ["combine", "-o", "x", "-o", "y"]).toBool == false⟩,
+    ⟨"args: an unknown option is an error, not a file name",
+      errContains (parseArgs ["combine", "--bogus", "a"]) "unknown option '--bogus' for combine" &&
+        (parseArgs ["convert", "--hex", "-x"]).toBool == false &&
+        (parseArgs ["verify", "--out", "x"]).toBool == false &&
+        (parseArgs ["info", "--words"]).toBool == false⟩,
+    ⟨"args: after -- every argument is a file name",
+      okEq (parseArgs ["combine", "a", "--", "-b", "--out"]) (.combine ["a", "-b", "--out"] none)⟩,
+    ⟨"args: a lone - is a file name", okEq (parseArgs ["combine", "-"]) (.combine ["-"] none)⟩,
+    ⟨"args: verify and info take files",
+      okEq (parseArgs ["verify", "a", "b"]) (.verify ["a", "b"]) &&
+        okEq (parseArgs ["info"]) (.info []) && okEq (parseArgs ["info", "-h"]) .help⟩,
+    ⟨"args: a repeated split option is an error",
+      errContains (parseArgs ["split", "-k", "2", "--threshold", "3", "-n", "5"]) "given twice" &&
+        (parseArgs ["split", "-k", "2", "-n", "5", "-n", "6"]).toBool == false &&
+        (parseArgs ["split", "-k", "2", "-n", "5", "--in", "a", "--in", "b"]).toBool == false &&
+        (parseArgs ["split", "-k", "2", "-n", "5", "--out-dir", "a", "--out-dir", "b"]).toBool
+          == false⟩,
+    ⟨"args: a count is decimal digits only",
+      (parseArgs ["split", "-k", "1_0", "-n", "20"]).toBool == false &&
+        (parseArgs ["split", "-k", "", "-n", "20"]).toBool == false &&
+        (parseArgs ["split", "-k", "+2", "-n", "20"]).toBool == false &&
+        okEq (parseArgs ["split", "-k", "02", "-n", "003"]) (.split 2 3 none none .hex)⟩,
+    ⟨"args: threshold and share count out of range are bad usage",
+      errContains (parseArgs ["split", "-k", "1", "-n", "3"]) "2 ≤ threshold ≤ shares ≤ 255" &&
+        (parseArgs ["split", "-k", "4", "-n", "3"]).toBool == false &&
+        (parseArgs ["split", "-k", "2", "-n", "256"]).toBool == false &&
+        okEq (parseArgs ["split", "-k", "255", "-n", "255"]) (.split 255 255 none none .hex)⟩,
+    ⟨"input: a file with one hex share is one share",
+      fileShares "f" (sharesA[0]! ++ "\n") == [("f", sharesA[0]! ++ "\n")]⟩,
+    ⟨"input: a file with several hex shares has one per line",
+      let inputs := fileShares "f" (String.intercalate "\n" sharesA ++ "\n")
+      inputs.map (·.1) == ["f line 1", "f line 2", "f line 3"] &&
+        okEq (recoverSecret inputs) "abc".toUTF8.toList⟩,
+    ⟨"input: blank lines and Windows line ends are ignored",
+      okEq (recoverSecret (fileShares "f" ("\r\n" ++ sharesA[2]! ++ "\r\n\r\n" ++ sharesA[0]! ++
+        "\r\n"))) "abc".toUTF8.toList &&
+        okEq (recoverSecret (stdinShares (sharesA[2]! ++ "\r\n \n" ++ sharesA[0]! ++ "\r\n")))
+          "abc".toUTF8.toList⟩,
+    ⟨"input: stdin lines are numbered as typed (blank lines count)",
+      (stdinShares ("\n" ++ sharesA[0]! ++ "\n\n" ++ sharesA[1]!)).map (·.1)
+        == ["stdin line 2", "stdin line 4"]⟩,
+    ⟨"input: a byte-order mark is ignored (stdin and files)",
+      okEq (recoverSecret (stdinShares ("﻿" ++ sharesA[0]! ++ "\n" ++ sharesA[1]!)))
+        "abc".toUTF8.toList &&
+        okEq (recoverSecret (fileShares "a" ("﻿" ++ sharesA[0]!) ++
+          fileShares "b" ("﻿" ++ sharesA[1]! ++ "\n"))) "abc".toUTF8.toList⟩,
+    ⟨"input: a word share wrapped over several lines is one share",
+      let wrapped := String.intercalate "\n" (wordsA[0]!.splitOn " ")
+      (fileShares "w" wrapped).length == 1 &&
+        okEq (recoverSecret (fileShares "w" wrapped ++ fileShares "v" wordsA[1]!))
+          "abc".toUTF8.toList⟩,
+    ⟨"input: a file with several word shares has one per line",
+      let inputs := fileShares "w" (String.intercalate "\n" wordsA)
+      inputs.length == 3 && okEq (recoverSecret inputs) "abc".toUTF8.toList⟩,
+    ⟨"input: hex and word shares, one per line in one file",
+      okEq (recoverSecret (fileShares "m" (sharesA[1]! ++ "\n" ++
+        (match convertShares .words [("a", sharesA[0]!)] with | .ok [w] => w | _ => "")))) 
+        "abc".toUTF8.toList⟩,
+    ⟨"input: a wrapped word share with a typo is reported as one share",
+      let wrapped := String.intercalate "\n" ("zzzz" :: (wordsA[0]!.splitOn " ").drop 1)
+      fileShares "w" wrapped == [("w", wrapped)] &&
+        errContains (recoverSecret (fileShares "w" wrapped)) "w: word 1 is not in the word list"⟩,
+    ⟨"input: in a file of shares, the bad line is named",
+      errContains (recoverSecret (fileShares "f" (sharesA[0]! ++ "\n" ++ damage sharesA[1]! 30)))
+        "f line 2: checksum mismatch"⟩,
+    ⟨"verify: accepts what combine accepts, and reports only sizes",
+      match verifyShares [("a", sharesC[0]!), ("b", sharesC[1]!), ("c", sharesC[3]!)] with
+      | .ok msg => (msg.splitOn "3 shares fit together").length > 1 &&
+          (msg.splitOn "secret of 15 bytes").length > 1 && (msg.splitOn "send").length == 1 &&
+          (msg.splitOn "qs1").length == 1
+      | .error _ => false⟩,
+    ⟨"verify: refuses what combine refuses",
+      errContains (verifyShares [("a", sharesC[0]!)]) "needs 2 shares" &&
+        errContains (verifyShares [("f", forgedC), ("b", sharesC[1]!)]) "integrity check failed" &&
+        errContains (verifyShares []) "no shares given"⟩,
+    ⟨"verify: warns that exactly k qs1 shares only detect accidents",
+      (match verifyShares [("a", sharesC1[0]!), ("b", sharesC1[1]!)] with
+        | .ok msg => (msg.splitOn "qs1").length > 1 | .error _ => false) &&
+      (match verifyShares [("a", sharesC1[0]!), ("b", sharesC1[1]!), ("c", sharesC1[2]!)] with
+        | .ok msg => (msg.splitOn "qs1").length == 1 | .error _ => false)⟩,
+    ⟨"info: describes hex and word shares",
+      match describeShares [("a", sharesA[0]!), ("w", wordsA[2]!)] with
+      | .ok ([a, w, _], true) =>
+        a == "a: qs3 hex share, set 01020304, index 1, threshold 2, secret of 3 bytes" &&
+          (w.splitOn "w: qs3 word share, set ").length > 1 &&
+          (w.splitOn ", index 3, threshold 2, secret of 3 bytes").length > 1
+      | _ => false⟩,
+    ⟨"info: old formats and their secret length",
+      match describeShares [("a", sharesC1[1]!)], describeShares [("a", sharesC2[1]!)] with
+      | .ok ([a, s], true), .ok ([b, _], true) =>
+        (a.splitOn "qs1 hex share").length > 1 && (a.splitOn "secret of 15 bytes").length > 1 &&
+          (b.splitOn "qs2 hex share").length > 1 && (b.splitOn "secret of 15 bytes").length > 1 &&
+          (s.splitOn "1 more needed").length > 1
+      | _, _ => false⟩,
+    ⟨"info: says when there are enough shares (a repeated share counts once)",
+      (match describeShares [("a", sharesA[0]!), ("b", sharesA[0]!)] with
+        | .ok (lines, true) =>
+          (lines.getLast!.splitOn "1 share of set 01020304: 1 more needed").length > 1
+        | _ => false) &&
+      (match describeShares [("a", sharesA[0]!), ("b", sharesA[2]!)] with
+        | .ok (lines, true) =>
+          (lines.getLast!.splitOn "2 different shares of set 01020304: enough to rebuild").length > 1
+        | _ => false)⟩,
+    ⟨"info: shares of two splits are reported, not combined",
+      match describeShares [("a", sharesA[0]!), ("b", sharesB[1]!)] with
+      | .ok (lines, true) => (lines.getLast!.splitOn "not all from the same split").length > 1
+      | _ => false⟩,
+    ⟨"info: keeps going past an unreadable share, and says so",
+      match describeShares [("bad", damage sharesA[0]! 30), ("b", sharesA[1]!)] with
+      | .ok ([bad, b, _], false) => (bad.splitOn "bad: checksum mismatch").length > 1 &&
+          (b.splitOn "index 2").length > 1
+      | _ => false⟩,
+    ⟨"info: no shares is an error", (describeShares []).toBool == false⟩,
     ⟨"pipeline: 2-of-3 round trip", pipelineRoundTrip 2 3 "abc".toUTF8.toList 1 [0, 2]⟩,
     ⟨"pipeline: 5-of-9 round trip", pipelineRoundTrip 5 9 (randBytes 77 100).1 3 [8, 1, 6, 3, 4]⟩,
     ⟨"pipeline: empty secret rejected", (makeShares 2 3 [] [] [0, 0, 0, 0]).toBool == false⟩,
