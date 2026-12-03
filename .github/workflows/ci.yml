@@ -29,6 +29,17 @@ jobs:
       - name: Tests build without warnings
         run: lake build --wfail Tests tests
 
+      # The word list in Wordlist.lean must be the official BIP-39 English list, byte for byte
+      # (https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt).
+      - name: Word list matches BIP-39 English (SHA-256)
+        run: |
+          set -euo pipefail
+          sed -n '/^def words/,/"\]$/p' QedShare/Encoding/Wordlist.lean \
+            | grep -o '"[a-z]*"' | tr -d '"' > wordlist.txt
+          test "$(wc -l < wordlist.txt)" -eq 2048
+          echo "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda  wordlist.txt" \
+            | sha256sum -c -
+
       - name: CLI smoke test
         run: |
           lake exe qedshare --help
