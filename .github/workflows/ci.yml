@@ -99,7 +99,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Builds the separate `proofs/` package (ADR 0004). `use-mathlib-cache` downloads
+      # Builds the separate `proofs/` package (README, "Design"). `use-mathlib-cache` downloads
       # prebuilt Mathlib .olean files (`lake exe cache get`) instead of compiling Mathlib.
       # --wfail fails on any `sorry`; QedShareProofs.Axioms also fails the build if a headline
       # theorem depends on an axiom outside the trusted base.

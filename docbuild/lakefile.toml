@@ -1,5 +1,5 @@
 # Builds the HTML API docs with doc-gen4 (published to GitHub Pages by .github/workflows/docs.yml).
-# A separate package so that the root package `qedshare` gains no dependency (ADR 0004).
+# A separate package so that the root package `qedshare` gains no dependency.
 # Usage, from this directory: lake build QedShare:docs Cli:docs
 name = "docbuild"
 reservoir = false

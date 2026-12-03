@@ -7,7 +7,7 @@ homepage = "https://khaledsaeed18.github.io/qedshare/"
 defaultTargets = ["QedShare", "qedshare"]
 testDriver = "tests"
 
-# Pure core: Field, Poly, Shamir, Encoding. No IO, no Mathlib (ADR 0002, ADR 0004).
+# Pure core: Field, Poly, Shamir, Encoding. No IO, no Mathlib (README, "Design").
 [[lean_lib]]
 name = "QedShare"
 
