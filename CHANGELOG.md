@@ -6,6 +6,19 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-03
+
+Documentation only: no change to the code, the share format or any theorem.
+
+### Changed
+- API docs site: a qedshare home page (version, commit, the main modules, and the headline
+  theorems with links; the Mathlib-based ones link to their source on GitHub) replaces
+  doc-gen4's default page. The build fails if a linked theorem is renamed or removed.
+- Every public lemma now has a doc comment, and README references in doc comments are links.
+
+### Fixed
+- The API docs 404 page lost its styling and search for missing pages below the top level.
+
 ## [0.5.0] - 2026-12-03
 
 ### Added
@@ -84,7 +97,8 @@ First release.
   `perfect_secrecy` and `perfect_secrecy_card` (perfect secrecy), rejection of bad input, and the
   share encoding round trip. Axiom audit in CI.
 
-[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/KhaledSaeed18/qedshare/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.2.0...v0.3.0
