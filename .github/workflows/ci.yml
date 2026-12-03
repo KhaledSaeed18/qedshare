@@ -51,6 +51,13 @@ jobs:
           if sed -n '1p;2p;3p' shares.txt \
             | awk 'NR==1{c=substr($0,25,1); r=(c=="0")?"1":"0"; $0=substr($0,1,24) r substr($0,26)} {print}' \
             | $Q combine > /dev/null; then exit 1; fi
+          # Binary garbage on stdin is a clean error, not a crash.
+          if head -c 64 /dev/urandom | $Q combine > /dev/null; then exit 1; fi
+          # Secrets over 1 MiB are refused; exactly 1 MiB round-trips.
+          if head -c 1048577 /dev/urandom | $Q split -k 2 -n 3 > /dev/null; then exit 1; fi
+          head -c 1048576 /dev/urandom > big.bin
+          $Q split -k 2 -n 3 --in big.bin > big-shares.txt
+          sed -n '3p;1p' big-shares.txt | $Q combine | cmp - big.bin
           echo "end-to-end OK"
 
   proofs:
