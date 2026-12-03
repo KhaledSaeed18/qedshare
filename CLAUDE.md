@@ -87,7 +87,7 @@ own commit and updates both files.
 ## Do not
 
 - Do not implement RSA/AES/other primitives here — out of scope. One exception (ADR 0009):
-  GF(2¹²⁸) as a tower of quadratic extensions over our GF(2⁸), for the AMD tag (`+` and `×`
-  only in the core, built from the constant-time GF(2⁸) multiply).
+  GF(2¹²⁸) as a tower of quadratic extensions over our GF(2⁸), for the AMD tag and the share
+  tokens of ADR 0010 (`+` and `×` only in the core, built from the constant-time GF(2⁸) multiply).
 - Do not claim guarantees in README that are not proven; README status must match `docs/03-theorems.md`.
 - Do not read secrets into logs or error messages.
