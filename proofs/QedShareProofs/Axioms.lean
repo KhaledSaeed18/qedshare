@@ -8,6 +8,7 @@ import QedShareProofs.Tower
 import QedShareProofs.AmdDetect
 import QedShareProofs.AmdEndToEnd
 import QedShareProofs.TokenEndToEnd
+import QedShareProofs.AnyOrder
 import QedShareProofs.Cli
 
 /-!
@@ -89,6 +90,7 @@ elab "#audit_axioms " id:ident : command => do
 #audit_axioms QedShare.Shamir.consistent_of_length_le
 #audit_axioms QedShare.Shamir.combine_consistent_split
 #audit_axioms QedShare.Shamir.combine_detects_forgery
+#audit_axioms QedShare.Shamir.combine_perm
 #audit_axioms QedShare.Shamir.perfect_secrecy
 #audit_axioms QedShare.Shamir.perfect_secrecy_card
 #audit_axioms QedShare.Shamir.validRand_finite
@@ -138,8 +140,10 @@ theorems about the readable definitions hold for the compiled code only because 
 #audit_axioms QedShare.Amd.amd_detect
 #audit_axioms QedShare.Shamir.rebuild_eq
 #audit_axioms QedShare.Shamir.combine_detects_forgery_whp
+#audit_axioms QedShare.Shamir.combine_detects_forgery_whp_any_order
 #audit_axioms QedShare.Token.tokens_of_decode_forge
 #audit_axioms QedShare.Shamir.combine_detects_forgery_tok
+#audit_axioms QedShare.Shamir.combine_detects_forgery_tok_any_order
 #audit_axioms QedShare.Shamir.perfect_secrecy_tok
 
 -- The CLI layer (pure part of `qedshare split` / `qedshare combine`).
