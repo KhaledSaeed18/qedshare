@@ -1,0 +1,31 @@
+name: Proof or claim problem
+description: A theorem that does not say what the README claims, a claim with no proof behind it, or a gap in the axiom audit.
+title: "proof: "
+labels: [proof]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        qedshare's value is that its guarantees are theorems. If a guarantee in the README is
+        stronger than the theorem behind it, that is a bug, and this is the place to report it.
+        If it could let someone learn a secret or get a forged share accepted, report it
+        privately instead: see [SECURITY.md](https://github.com/KhaledSaeed18/qedshare/blob/main/SECURITY.md).
+  - type: input
+    id: theorem
+    attributes:
+      label: Theorem or claim
+      description: The theorem name (for example `Shamir.combine_detects_forgery_tok`) or the README section.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong
+      description: What the claim says, what the theorem actually states, and why they differ. A counterexample or a missing hypothesis helps most.
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit or version
+      placeholder: v0.7.0, or a commit hash

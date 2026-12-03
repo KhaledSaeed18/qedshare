@@ -1,0 +1,30 @@
+name: Feature or proof request
+description: Suggest a feature, a new theorem, or a change to the share format.
+title: "feat: "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        qedshare is small on purpose. New features should keep the pure core free of IO, keep
+        Mathlib out of the root package, and come with a theorem when they make a security claim
+        (see [CONTRIBUTING.md](https://github.com/KhaledSaeed18/qedshare/blob/main/CONTRIBUTING.md)).
+        New cryptographic primitives (RSA, AES, hash functions, ...) are out of scope.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What you want to do, and why the current tool does not let you.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How it could work. For a security property, the theorem you would expect to hold.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

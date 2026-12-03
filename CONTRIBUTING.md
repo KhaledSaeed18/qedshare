@@ -5,6 +5,8 @@ properties are **theorems checked by Lean**, so changes are held to that standar
 
 ## Before you start
 
+- Please follow the [code of conduct](CODE_OF_CONDUCT.md).
+
 - For anything beyond a small fix, please open an issue first to agree on the approach.
 - Security problems: do **not** open a public issue; see [`SECURITY.md`](SECURITY.md).
 
@@ -16,7 +18,8 @@ lake test                              # unit, round-trip and negative tests
 cd proofs && lake exe cache get && lake build --wfail   # Mathlib proofs + axiom audit
 ```
 
-CI runs all of this, plus an end-to-end split/combine test, on every pull request.
+CI runs all of this, plus an end-to-end split/combine test, on every pull request. The pull
+request template has a checklist with the rules below.
 
 ## Rules
 

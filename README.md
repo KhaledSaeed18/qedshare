@@ -608,6 +608,11 @@ executable runs.
 - [SECURITY.md](SECURITY.md): report vulnerabilities privately through GitHub's
   **Report a vulnerability** button, not in a public issue.
 - [CHANGELOG.md](CHANGELOG.md): what changed in each release.
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): how we treat each other in issues and pull requests.
+- [ACCESSIBILITY.md](ACCESSIBILITY.md): what works with assistive technology, known limits, and
+  how to report a barrier.
+- Issues use templates (bug, proof or claim problem, feature, accessibility); pull requests have a
+  checklist.
 
 ## License
 

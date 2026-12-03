@@ -1,0 +1,35 @@
+name: Accessibility barrier
+description: Something in the CLI, its output, the README or the API docs is hard or impossible to use with your setup.
+title: "a11y: "
+labels: [accessibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a barrier. See [ACCESSIBILITY.md](https://github.com/KhaledSaeed18/qedshare/blob/main/ACCESSIBILITY.md)
+        for what is supported. **Never paste a real secret or real shares here.**
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - CLI (commands, output, error messages)
+        - Share formats (hex or word shares)
+        - README
+        - API docs site
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Your setup
+      description: Assistive technology, terminal or browser, and operating system.
+      placeholder: VoiceOver with Terminal on macOS 15, NVDA with Firefox on Windows 11, ...
+  - type: textarea
+    id: barrier
+    attributes:
+      label: The barrier
+      description: What you tried to do, and what got in the way.
+    validations:
+      required: true

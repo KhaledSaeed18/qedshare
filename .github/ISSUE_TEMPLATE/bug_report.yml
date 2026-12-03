@@ -1,0 +1,52 @@
+name: Bug report
+description: The CLI or the library does something wrong (a crash, a wrong result, a bad error message).
+title: "bug: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never paste a real secret or real shares here.** Reproduce the problem with a made-up
+        secret (for example `printf 'test secret'`). If the problem lets someone learn a secret,
+        rebuild a wrong secret without an error, or get a forged share accepted, report it
+        privately instead: see [SECURITY.md](https://github.com/KhaledSaeed18/qedshare/blob/main/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `qedshare --version`, or the commit you built.
+      placeholder: qedshare 0.7.0
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: Operating system and architecture.
+      placeholder: macOS 15 on arm64, Ubuntu 24.04 on x86_64, ...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The exact commands, with a made-up secret.
+      render: console
+      placeholder: |
+        $ printf 'test secret' | qedshare split -k 2 -n 3 > shares.txt
+        $ head -n 2 shares.txt | qedshare combine
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: The output, the error message and the exit code (`echo $?`).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
