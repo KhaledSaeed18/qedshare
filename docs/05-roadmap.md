@@ -68,7 +68,12 @@ Step-by-step instructions: [`07-development.md`](07-development.md).
 - [x] README "what is proven" table matches reality
 - [x] doc-gen4 API docs on GitHub Pages → https://khaledsaeed18.github.io/qedshare/ (root package;
       `proofs/` is not included, see `07-development.md` §5)
-- [ ] Reservoir listing (check its current inclusion requirements)
+- [ ] Reservoir listing. Checked 2026-12-03 against
+      https://reservoir.lean-lang.org/inclusion-criteria: public non-fork GitHub repo ✓, root
+      `lake-manifest.json` ✓, OSI-approved license recognized by GitHub (Apache-2.0) ✓,
+      **at least 2 stars ✗ (0)**. No submission step: Reservoir indexes eligible repos about daily.
+      Lakefile metadata (`description`, `keywords`, `license`, `homepage`) is set; releases are
+      picked up from `v*` tags (Lake's default `versionTags`).
 - [ ] Blog post / write-up (also usable for CENG625)
 
 ## Later (v2 ideas)
