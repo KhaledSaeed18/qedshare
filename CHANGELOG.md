@@ -6,6 +6,8 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-03
+
 ### Added
 - **Forged-share detection.** When `combine` gets more than `k` shares, it checks that every share
   after the first `k` lies on the polynomial rebuilt from the first `k`, and refuses otherwise.
@@ -82,7 +84,8 @@ First release.
   `perfect_secrecy` and `perfect_secrecy_card` (perfect secrecy), rejection of bad input, and the
   share encoding round trip. Axiom audit in CI.
 
-[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/KhaledSaeed18/qedshare/releases/tag/v0.2.0
