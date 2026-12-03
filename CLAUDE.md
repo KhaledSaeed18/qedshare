@@ -36,8 +36,8 @@ own commit and updates both files.
 
 - **Pure core, thin IO shell.** Everything under `QedShare/` is pure (no `IO`) except
   randomness, which is passed in as an argument (bytes), never fetched inside the core.
-  Only `Cli/` touches files, stdin/stdout, and the OS RNG.
-- **Layering is one-way:** `Field → Poly → Shamir → Encoding → Cli`. Lower layers never import
+  Only `QedShareCli/` touches files, stdin/stdout, and the OS RNG.
+- **Layering is one-way:** `Field → Poly → Shamir → Encoding → QedShareCli`. Lower layers never import
   higher ones. The separate `proofs/` package sits on top and may import any layer.
 - **Spec vs implementation.** Each fast/constant-time function has a simple, obviously-correct
   `spec` version next to it, and a theorem that they agree. Proofs are written about the spec
@@ -55,7 +55,7 @@ own commit and updates both files.
   listed in `proofs/QedShareProofs/Axioms.lean` with an `#audit_axioms` line, which prints its
   axioms and fails the build on anything outside the trusted base (`docs/03-theorems.md`).
 - Avoid `native_decide` unless discussed — prefer `decide` or `bv_decide`.
-- **Mathlib lives only in `proofs/`** (ADR 0004). The root package (`QedShare/`, `Cli/`, `Tests/`)
+- **Mathlib lives only in `proofs/`** (ADR 0004). The root package (`QedShare/`, `QedShareCli/`, `Tests/`)
   must never `require` or `import` Mathlib. Write a proof in the root package when you can do it
   without Mathlib; use `proofs/` only when Mathlib is really needed. `proofs/` states theorems about
   root-package definitions and never redefines them.

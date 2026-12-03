@@ -4,7 +4,7 @@ import QedShare
 # Pure CLI pipeline
 
 The glue between bytes and share strings, with **no IO**, so the whole CLI flow can be tested
-deterministically. `Cli.Main` only reads input, fetches OS randomness, and writes output.
+deterministically. `QedShareCli.Main` only reads input, fetches OS randomness, and writes output.
 
 * `makeShares`: secret bytes + random bytes → share strings (`qs1-…`)
 * `recoverSecret`: share strings → secret bytes

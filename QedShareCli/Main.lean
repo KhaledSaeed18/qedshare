@@ -1,12 +1,12 @@
 import QedShare
-import Cli.Args
-import Cli.Pipeline
+import QedShareCli.Args
+import QedShareCli.Pipeline
 
 /-!
 # Command-line entry point
 
 The IO shell: read the secret or the shares, fetch OS randomness for `split`, and write output.
-All the logic lives in the pure `Cli.Pipeline` and the verified core.
+All the logic lives in the pure `QedShareCli.Pipeline` and the verified core.
 -/
 
 open QedShare QedShare.Cli

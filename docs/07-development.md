@@ -29,8 +29,8 @@ live as you move the cursor through a proof. That is the main way to work on pro
 Phase 0 (scaffolding) is done; its step-by-step plan is in the git history. The current setup:
 
 - **Two Lake packages, one Lean version.** The root package (`lakefile.toml`) has the libraries
-  `QedShare` (pure core), `Cli` and `Tests`, and the executables `qedshare` (CLI, root `Cli.Main`)
-  and `tests` (the `lake test` driver). It never requires Mathlib (ADR 0004). `proofs/` is a
+  `QedShare` (pure core), `QedShareCli` (IO shell; ADR 0006 explains the name) and `Tests`, and
+  the executables `qedshare` (CLI, root `QedShareCli.Main`) and `tests` (the `lake test` driver). It never requires Mathlib (ADR 0004). `proofs/` is a
   separate package that requires the root package by path and Mathlib by tag. Both
   `lean-toolchain` files pin the same version (`v4.36.0`). A version bump is its own commit, and it
   updates both files and the Mathlib tag in `proofs/lakefile.toml`. Only pick a version that has a

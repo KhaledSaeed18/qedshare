@@ -3,7 +3,7 @@
 ## Layers (one-way dependencies)
 
 ```
-Field  →  Poly  →  Shamir  →  Encoding  →  Cli          root package `qedshare` (no Mathlib)
+Field  →  Poly  →  Shamir  →  Encoding  →  QedShareCli  root package `qedshare` (no Mathlib)
 (pure)    (pure)   (pure)     (pure)       (IO)
                                                   ↑
                                proofs/  (package `QedShareProofs`, uses Mathlib, ADR 0004)
@@ -15,7 +15,7 @@ Field  →  Poly  →  Shamir  →  Encoding  →  Cli          root package `qe
 | `Poly` | Polynomial as coefficient list, Horner `eval`, Lagrange `interpolateAtZero`, `eval_mul` |
 | `Shamir` | `Params` (validated `k`, `n`), `split`, `combine`, `perfect_secrecy` |
 | `Encoding` | Share ⇄ text (version, set id, threshold, index, payload, checksum) |
-| `Cli` | Argument parsing, file/stdin IO, OS randomness, error messages |
+| `QedShareCli` | Argument parsing, file/stdin IO, OS randomness, error messages |
 | `proofs/` | `Field GF256` instance, bridge to Mathlib `Polynomial`, `interpolate_correct`, `combine_split`, `perfect_secrecy_card`, axiom audit |
 
 **Rule:** randomness is an *input* to `split` (one list of random coefficients per secret byte),
@@ -46,7 +46,7 @@ to prove).
 │   ├── Poly/                  # Horner, Lagrange
 │   ├── Shamir/                # Params, split, combine, perfect_secrecy
 │   └── Encoding/              # share text format
-├── Cli/                       # Main.lean, arg parsing, IO
+├── QedShareCli/               # Main.lean, arg parsing, IO
 ├── Tests/                     # known-answer + round-trip + negative tests
 ├── proofs/                    # separate Lake package, requires qedshare + Mathlib
 │   ├── QedShareProofs/        # Field, PolyBridge, Interpolate, CombineSplit, SecrecyCard, Axioms

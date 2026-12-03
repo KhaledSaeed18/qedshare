@@ -12,12 +12,12 @@ name = "QedShare"
 
 # IO shell: argument parsing, files, stdin/stdout, OS randomness.
 [[lean_lib]]
-name = "Cli"
+name = "QedShareCli"
 
 # The `qedshare` command-line tool.
 [[lean_exe]]
 name = "qedshare"
-root = "Cli.Main"
+root = "QedShareCli.Main"
 
 # Test suite, run with `lake test` (known-answer, round-trip and negative tests).
 [[lean_lib]]

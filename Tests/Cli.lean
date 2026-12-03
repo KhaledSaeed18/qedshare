@@ -1,5 +1,5 @@
-import Cli.Args
-import Cli.Pipeline
+import QedShareCli.Args
+import QedShareCli.Pipeline
 import Tests.Harness
 import Tests.Rng
 
