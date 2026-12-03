@@ -6,6 +6,8 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-03
+
 ### Added
 - **`qs2` shares with an AMD tag** (algebraic manipulation detection, Cramer et al. 2008). `split`
   now extends the secret `s` to `s ‖ x ‖ t` before splitting, where `x` is a random 16-byte key and
@@ -133,7 +135,8 @@ First release.
   `perfect_secrecy` and `perfect_secrecy_card` (perfect secrecy), rejection of bad input, and the
   share encoding round trip. Axiom audit in CI.
 
-[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/KhaledSaeed18/qedshare/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.3.0...v0.4.0
