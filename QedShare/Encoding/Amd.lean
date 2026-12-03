@@ -14,14 +14,17 @@ E = s ‖ x ‖ t        (L + 32 bytes)
 * `t = x^(D+2) + s₁·x + s₂·x² + ⋯ + s_d·x^d`, where `s₁ … s_d` are the 16-byte blocks of `s`
   (the last one padded with zeros for the computation only), and `D = chooseD d`.
 
-`E` is split byte by byte like any secret. After combining, `amdDecode` recomputes the tag and
+`E` is split byte by byte like any secret. After combining, `decode` recomputes the tag and
 refuses if it does not match. This is an *algebraic manipulation detection* (AMD) code
-(Cramer, Dodis, Fehr, Padró, Wichs, EUROCRYPT 2008), adapted to what a forger can do here: with
-exactly `k` shares, forgers holding at most `k − 1` of them can turn the rebuilt `E` into
-`a·E + β` (each byte times the same `a ≠ 0`, plus an offset), never anything else.
-The proof in `proofs/` shows that such a change passes the check for at most `D + 2` of the
-`2¹²⁸` keys `x`, unless it changes nothing. `D` is odd and `gcd(D + 1, 255) = 1`; the second
-condition is what handles `a ≠ 1` ([README: Forged shares](https://github.com/KhaledSaeed18/qedshare#forged-shares)).
+(Cramer, Dodis, Fehr, Padró, Wichs, EUROCRYPT 2008). Whatever shares are combined, the rebuilt
+bytes are `a·E + β` (each byte times the same `a`, plus an offset), where `a` has one term per
+honest share and `(a, β)` does not depend on `x`. The proof in `proofs/` shows that, for `a ≠ 0`,
+such a change passes the check for at most `D + 2` of the `2¹²⁸` keys `x`, unless it changes
+nothing. `D` is odd and `gcd(D + 1, 255) = 1`; the second condition handles `a ≠ 1`.
+`a ≠ 0` holds when only one given share is honest, and `a = 1` when the forgers know or use at
+most `k − 1` indices. Forgers with `k − 1` shares and two honest shares present can make
+`a = 0`, which no tag can catch
+([README: Forged shares](https://github.com/KhaledSaeed18/qedshare#forged-shares)).
 
 The secret length `L` is not stored: it is the payload length minus 32.
 -/

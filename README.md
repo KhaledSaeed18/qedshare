@@ -58,12 +58,11 @@ exact code the executable runs, not just tests.
   cannot hide.
 - **Proven careful.** No share at `x = 0`, distinct indices, and rejection of duplicates, too few
   shares and `x = 0`.
-- **Catches forged shares.** Every `qs2` share carries a 32-byte AMD tag over GF(2¹²⁸): a
-  shareholder who changes their share (its value or its index) is caught even with exactly `k`
-  shares, except with probability at most `(D + 2) / 2¹²⁸` (`amd_detect`). Give `combine` one
-  share more than needed and every forgery is refused, with no probability at all
-  (`combine_detects_forgery`); with two or more extra shares it also names the share that does not
-  fit.
+- **Catches forged shares.** Give `combine` one share more than needed and every forgery is
+  refused, with no probability at all (`combine_detects_forgery`); with two or more extra shares
+  it also names the share that does not fit. With exactly `k` shares, a 32-byte AMD tag over
+  GF(2¹²⁸) in every `qs2` share catches most forgeries, though not all
+  (see [Forged shares](#forged-shares)).
 - **Constant-time-style arithmetic.** GF(2⁸) multiply with no branches and no table lookups on
   secret data, proven equal to the textbook multiply on all 65,536 inputs.
 - **Two share forms.** Compact hex (`qs2-…`) for copy-paste, or **words** for writing on paper,
@@ -168,10 +167,10 @@ qedshare convert --hex shares/share-2.txt                               # words 
 | Exit codes | `0` success · `1` error (unreadable input, rejected shares) · `2` bad usage |
 
 > [!TIP]
-> **Bring one share more than you need.** With exactly `k` shares, the AMD tag catches a forged
-> share except with a tiny probability. With `k + 1` or more, `combine` also checks that the shares
-> all fit together, which refuses every forged or wrong share with certainty (see
-> [Forged shares](#forged-shares)).
+> **Bring one share more than you need.** With `k + 1` or more shares, `combine` checks that the
+> shares all fit together, which refuses every forged or wrong share with certainty. With exactly
+> `k`, the AMD tag catches most forgeries but not all: forgers holding `k − 1` shares can beat it
+> when two or more honest shares are present (see [Forged shares](#forged-shares)).
 
 > [!TIP]
 > Shamir sharing is meant for keys and passwords. To protect a large file, encrypt it with a
@@ -234,8 +233,8 @@ flowchart LR
 | 9 | The word list has 2048 distinct words, none empty or containing whitespace; `lookup` maps each word back to its position, and no two words share their first 4 letters | `Wordlist.size_words`, `words_injective`, `words_wellFormed`, `lookup_getElem`, `prefix_unique` | ✅ proven |
 | 10 | Given `k` genuine shares of a split (distinct indices) plus **any** share that is not the split's share at its own index (changed, forged or foreign), `combine` refuses; genuine shares always pass this check | `Shamir.combine_detects_forgery`, `combine_consistent_split`, `combine_rejects_inconsistent` (from `Poly.interpolateAt_correct`) | ✅ proven |
 | 11 | The tower GF(2⁸) ⊂ GF(2¹⁶) ⊂ … ⊂ GF(2¹²⁸) used by the AMD tag is a field with 2¹²⁸ elements, and scaling by a byte is multiplication by that byte | `GF2_128.isField`, `GF2_128.card`, `Quad.instField`, `trace_eq_zero_of_root`, `scale_eq_embed_mul` | ✅ proven |
-| 12 | AMD tag: decoding a correctly tagged secret gives it back; and for every secret and every change `E ↦ a·E + Δ` other than the identity, at most `D + 2` of the 2¹²⁸ keys let the changed bytes pass the tag check | `Amd.decode_encode`, `Amd.amd_detect` (with `Amd.chooseD_spec`) | ✅ proven |
-| 13 | End to end: with exactly `k` shares, at least one genuine, any forgery of the others is refused except with probability at most `(D + 2) / 2¹²⁸` over the split's randomness | `combine_detects_forgery_whp` (links 12 to what `combine` computes) | 🚧 in progress (tested in CI) |
+| 12 | AMD tag: decoding a correctly tagged secret gives it back; and for every secret and every change `E ↦ a·E + Δ` (`a ≠ 0`) other than the identity, at most `D + 2` of the 2¹²⁸ keys let the changed bytes pass the tag check | `Amd.decode_encode`, `Amd.amd_detect` (with `Amd.chooseD_spec`) | ✅ proven |
+| 13 | End to end, for `qs2` with any number of shares: a forgery is refused except with probability at most `(D + 2) / 2¹²⁸`, when only one given share is honest, or when the forgers' own shares and the indices they hand in cover at most `k − 1` indices | `combine_detects_forgery_whp` (links 12 to what `combine` computes) | 🚧 in progress |
 
 All names are in the `QedShare` namespace. Each one is in the
 [API docs](https://khaledsaeed18.github.io/qedshare/) with its exact statement, a plain-English
@@ -292,7 +291,7 @@ genuine shares also lie on the split's polynomial `P`. Both have degree `< k` an
 distinct points, so `P = Q`. Hence every given share, including the forged one, is exactly the
 genuine share at its index, which contradicts it being forged. No probability and no hardness
 assumption is involved. The condition is that `k` genuine shares are present; with exactly `k`
-shares this argument says nothing, and the AMD tag (below) takes over.
+shares this argument says nothing, and only the AMD tag (below) is left.
 
 </details>
 
@@ -327,7 +326,7 @@ the kernel checks itself and which adds no axiom.
 |----------|---------|
 | Holds up to `k − 1` shares | Perfect secrecy (`perfect_secrecy`, `perfect_secrecy_card`) |
 | Supplies a corrupted or mistyped share | Per-share CRC-32 rejects it before combining (catches accidents, not attacks) |
-| Forges or changes their own share on purpose | With `k + 1` or more shares: refused, for every forgery (`combine_detects_forgery`), and named when `k + 2` or more are given. With exactly `k` `qs2` shares: refused by the AMD tag, except with probability at most `(D + 2) / 2¹²⁸` (`amd_detect`; see below). With exactly `k` old `qs1` shares: **not detected** |
+| Forges or changes their own share on purpose | With `k + 1` or more shares: refused, for every forgery (`combine_detects_forgery`), and named when `k + 2` or more are given. With exactly `k` `qs2` shares: refused by the AMD tag except with probability at most `(D + 2) / 2¹²⁸`, in the cases below; **not detected** when forgers holding `k − 1` shares hand in a share under a new index next to two or more honest shares. With exactly `k` old `qs1` shares: **not detected** |
 | Mixes shares from two different splits | Random set id in every share; a mismatch is rejected |
 | Supplies duplicate shares, too few shares, or `x = 0` | `combine_rejects_duplicates`, `combine_rejects_too_few`, `combine_rejects_zero_index` |
 | A wrong share set gets past the checks above | The AMD tag (`qs2`; CRC-32 for `qs1`), split together with the secret, is checked after combining |
@@ -365,31 +364,43 @@ need to be constant-time (it is anyway).
 A shareholder can change their own share without ever seeing the secret: reconstruction is
 linear, so they can compute what their change does to the rebuilt bytes. With the old `qs1`
 format, whose tag is CRC-32 (affine), they can also fix up every checksum and make `combine`
-return a secret of their choice. They can also relabel their share with another index, which
-multiplies the rebuilt bytes by a constant. [`scripts/forge-share.py`](scripts/forge-share.py)
-does both, and CI runs it against the real binary on every push:
+return a secret of their choice. They can also hand in a share under a different index.
+[`scripts/forge-share.py`](scripts/forge-share.py) and
+[`scripts/cancel-attack.py`](scripts/cancel-attack.py) do this, and CI runs them against the
+real binary on every push:
 
 | Shares given to `combine` | `qs2` (current) | `qs1` (old) |
 |---------------------------|-----------------|-------------|
-| exactly `k` (forged one included) | refused: "integrity check failed", except with probability ≤ `(D + 2) / 2¹²⁸` | the forged secret is returned: **not detectable** |
-| `k + 1` | refused: "at least one of them is wrong or forged" | same |
-| `k + 2` or more | refused, and the forged share is named as the odd one out | same |
+| `k + 1`, at least `k` of them genuine | refused: "at least one of them is wrong or forged" | same |
+| `k + 2` or more, at least `k` genuine | refused, and the forged share is named as the odd one out | same |
+| exactly `k`, only one of them honest | refused: "integrity check failed", except with probability ≤ `(D + 2) / 2¹²⁸` | the forged secret is returned |
+| exactly `k`, the forgers' shares and the indices they hand in cover at most `k − 1` indices | refused, except with probability ≤ `(D + 2) / 2¹²⁸` | the forged secret is returned |
+| exactly `k`, two or more honest, forgers hold `k − 1` shares and use a new index | **the forgers' chosen secret is returned** | same |
+
+So **bring at least one share more than the threshold** whenever you combine. The refusal with
+`k + 1` is certain, not probabilistic, and holds whenever at least `k` of the given shares are
+genuine. Naming the share is a hint: it is always right when exactly one share is bad, but
+cheaters working together, with few genuine shares present, can make it name nothing or the wrong
+share.
 
 **How the AMD tag works.** `split` appends a random 16-byte key `x` and a tag
 `t = x^(D+2) + Σ sᵢ·xⁱ` to the secret (`sᵢ` are its 16-byte blocks, read in GF(2¹²⁸)), and splits
-`E = s ‖ x ‖ t`. With exactly `k` shares, the most cheaters can do is turn the rebuilt `E` into
-`a·E + Δ` (every byte times the same `a ≠ 0`, plus a fixed offset), with `a` and `Δ` chosen
-without knowing `x`. `amd_detect` proves that, unless the change is the identity, at most `D + 2`
-keys make the changed bytes pass the check. `D` is the number of blocks rounded up to an odd
-number with `gcd(D + 1, 255) = 1`; the gcd condition is what stops the `a ≠ 1` (relabelling)
-attack. For a 1 MiB secret this is about 2⁻¹¹²; for a 32-byte secret about 2⁻¹²⁶.
-This is the construction of Cramer, Dodis, Fehr, Padró and Wichs (EUROCRYPT 2008), adapted to the
-`a·E` case.
+`E = s ‖ x ‖ t`. Whatever shares are given, the rebuilt bytes are `a·E + Δ`: every byte times the
+same `a`, plus an offset. Here `a` is a sum with one term per honest share, and `a` and `Δ` do not
+depend on `x`. `amd_detect` proves that, when `a ≠ 0` and the change is not the identity, at most
+`D + 2` of the 2¹²⁸ keys make the changed bytes pass the check. `D` is the number of blocks
+rounded up to an odd number with `gcd(D + 1, 255) = 1`; the gcd condition handles `a ≠ 1`. For a
+1 MiB secret the bound is about 2⁻¹¹²; for a 32-byte secret about 2⁻¹²⁶. This is the construction
+of Cramer, Dodis, Fehr, Padró and Wichs (EUROCRYPT 2008), adapted to the `a ≠ 1` case.
 
-Even so, **bring one share more than the threshold** when you can: that refusal is certain, not
-probabilistic, and holds whenever at least `k` of the given shares are genuine. Naming the share
-is a hint: it is always right when exactly one share is bad, but cheaters working together, with
-few genuine shares present, can make it name nothing or the wrong share.
+- With one honest share, `a` is that share's single term, which is never `0`.
+- When the forgers know or use at most `k − 1` indices, `a = 1` (the textbook case).
+- **The gap.** Forgers who hold `k − 1` shares know everything about the split except the secret
+  itself. With two honest shares in the set, they can pick a new index for their own share so that
+  the honest terms cancel: `a = 0`. The rebuilt bytes then no longer depend on the secret at all,
+  and the forgers make them a valid tagged encoding of a secret of their choice. No tag inside the
+  secret can catch this. [`scripts/cancel-attack.py`](scripts/cancel-attack.py) does it, and CI
+  checks that it still works, so this paragraph stays true.
 
 <details>
 <summary><b>Why not Feldman verifiable secret sharing?</b></summary>
@@ -406,12 +417,13 @@ shareholder can check their share. It was the original plan, and it was dropped:
   `split` on your own machine.
 
 The consistency check above handles cheating shareholders with only GF(2⁸) arithmetic, and keeps
-perfect secrecy. With exactly `k` shares, the AMD tag above does the job, again with only binary
-field arithmetic and without weakening perfect secrecy (the key `x` is split with the secret).
+perfect secrecy. With exactly `k` shares, the AMD tag above helps in the cases listed, again with
+only binary field arithmetic and without weakening perfect secrecy (the key `x` is split with the
+secret).
 
 </details>
 
-**Out of scope:** forged old `qs1` shares when exactly `k` shares are combined (above); a compromised OS, RNG,
+**Out of scope:** with exactly `k` shares, the gap above and forged old `qs1` shares; a compromised OS, RNG,
 compiler or machine; the secret staying in memory or swap after exit; physical side channels.
 
 ## Share format

@@ -97,6 +97,17 @@ jobs:
           grep -q "forged.txt is the odd one out" err.txt
           if grep -q "send" err.txt; then exit 1; fi
           $Q combine fsh/share-2.txt fsh/share-3.txt fsh/share-4.txt | cmp - fs.txt
+          # The documented gap (README "Forged shares"; scripts/cancel-attack.py): forgers with
+          # k - 1 shares and a new index, next to two honest shares, choose the secret. With
+          # k + 1 shares (all four genuine plus the forged one) it is still refused.
+          printf 'the real secret!' | $Q split -k 3 -n 5 --out-dir gap
+          printf 'attacker chosen!' | $Q split -k 3 -n 3 > own.txt
+          cat gap/share-1.txt gap/share-2.txt > mine.txt
+          python3 -I scripts/cancel-attack.py mine.txt own.txt 3,4 > cancel.txt
+          cat gap/share-3.txt gap/share-4.txt cancel.txt | $Q combine > out.txt
+          printf 'attacker chosen!' | cmp - out.txt
+          if cat gap/share-3.txt gap/share-4.txt gap/share-5.txt cancel.txt | $Q combine 2> err.txt; then exit 1; fi
+          grep -q "wrong or forged" err.txt
           echo "end-to-end OK"
 
   proofs:

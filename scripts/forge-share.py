@@ -9,7 +9,8 @@ Mode 1, change the secret:  forge-share.py OTHER_X OFFSET XOR_HEX < share.txt > 
     shares `qedshare combine` returns the chosen secret (the documented limit of qs1).
   * qs2 shares: the AMD tag depends on a random key the forger does not know, so the tag cannot
     be fixed; `combine` refuses, except with probability at most (D + 2) / 2^128
-    (theorem `amd_detect`).
+    (theorem `amd_detect`). With one honest share this holds for every forgery; for the gap
+    with two or more honest shares, see cancel-attack.py.
 
 Mode 2, change the index:   forge-share.py --relabel NEW_X < share.txt > forged.txt
   The share keeps its payload but claims index NEW_X. With exactly k shares this turns the

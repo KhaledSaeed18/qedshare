@@ -36,11 +36,12 @@ USAGE:
   qedshare --help | -h
   qedshare --version | -V
 
-FORGED SHARES: a shareholder who changes their share on purpose is caught by the
-32-byte tag in every qs2 share, except with probability about 2^-112 or less. With
-k + 1 or more shares, every given share is also checked against the others, and
-with k + 2 or more the share that does not fit is named. Old qs1 shares are still
-read, but with exactly k of them a forged share cannot be detected.
+FORGED SHARES: give combine k + 1 or more shares. Every given share is then checked
+against the others, so a forged one is refused whenever k of them are genuine, and
+with k + 2 or more the share that does not fit is named. With exactly k shares, the
+32-byte tag in every qs2 share catches most forgeries but not all: shareholders who
+hold k - 1 shares can beat it when two or more honest shares are present. Old qs1
+shares are still read, but with exactly k of them a forgery is not detected.
 
 WORD SHARES use the BIP-39 English word list, but they are NOT a BIP-39 wallet
 mnemonic. When typing them in, case does not matter and the first 4 letters of a
