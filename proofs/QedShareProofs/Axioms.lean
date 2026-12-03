@@ -117,3 +117,4 @@ elab "#audit_axioms " id:ident : command => do
 #audit_axioms QedShare.Cli.decodeShare_encodeRecord
 #audit_axioms QedShare.Cli.makeShares_eq
 #audit_axioms QedShare.Cli.recoverSecret_makeShares
+#audit_axioms QedShare.Cli.recoverSecret_ok

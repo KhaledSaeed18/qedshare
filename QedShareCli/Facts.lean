@@ -306,6 +306,114 @@ theorem mapM_ok {α β ε : Type} (f : α → Except ε β) (g : α → β) (l :
     rw [List.mapM_cons, h a (by simp), ih fun b hb => h b (List.mem_cons_of_mem _ hb)]
     rfl
 
+/-- If `mapM` in `Except` succeeds, the output has the input's length and each output is `f`
+of the input at the same position. -/
+theorem mapM_ok_zip {α β ε : Type} (f : α → Except ε β) (l : List α) (out : List β)
+    (h : l.mapM f = .ok out) : out.length = l.length ∧ ∀ p ∈ l.zip out, f p.1 = .ok p.2 := by
+  induction l generalizing out with
+  | nil => cases h; exact ⟨rfl, by simp⟩
+  | cons a l ih =>
+    rw [List.mapM_cons] at h
+    cases hfa : f a with
+    | error e => rw [hfa] at h; cases h
+    | ok b =>
+      cases hl : l.mapM f with
+      | error e => rw [hfa, hl] at h; cases h
+      | ok bs =>
+        rw [hfa, hl] at h
+        cases h
+        obtain ⟨hlen, hall⟩ := ih bs hl
+        refine ⟨by simp [hlen], ?_⟩
+        intro p hp
+        simp only [List.zip_cons_cons, List.mem_cons] at hp
+        rcases hp with rfl | hp
+        · exact hfa
+        · exact hall p hp
+
+/-- **What it means when `combine` accepts.** If `recoverSecret` (what `qedshare combine` runs)
+returns a secret, then each input string was read as a share record (one per input, in order),
+the records agree on set id, threshold `k` and format, there are at least `k` of them, and the
+secret is exactly what the core computes: `combine` on their shares, then the format's check
+(`Token.decode` for `qs3`: the AMD tag and every share's token). So the core theorems about
+`combine` and `Token.decode`, such as `combine_detects_forgery_tok`, apply to the CLI as it runs. -/
+theorem recoverSecret_ok {inputs : List (String × String)} {secret : List UInt8}
+    (h : recoverSecret inputs = .ok secret) :
+    ∃ records : List ShareRecord, records.length = inputs.length ∧
+      (∀ p ∈ inputs.zip records, decodeShare p.1.1 p.1.2 = .ok p.2) ∧
+      records ≠ [] ∧
+      (∀ r ∈ records, r.setId = records.head!.setId ∧ r.k = records.head!.k ∧
+        r.fmt = records.head!.fmt) ∧
+      records.head!.k.toNat ≤ records.length ∧
+      ∃ tagged, combine records.head!.k.toNat (records.map (·.share)) = .ok tagged ∧
+        untagSecret records.head!.fmt records.head!.k.toNat tagged (tokensOf records)
+          = some secret := by
+  unfold recoverSecret at h
+  have hthrow : ∀ {β : Type} (m : String) (f : Unit → Except String β),
+      ((throw m : Except String Unit) >>= f) = .error m := fun _ _ => rfl
+  by_cases h0 : inputs.isEmpty = true
+  · simp only [h0, ↓reduceIte, hthrow] at h; cases h
+  simp only [h0, Bool.false_eq_true, ↓reduceIte] at h
+  cases hm : inputs.mapM (fun (x : String × String) => match x with
+      | (label, s) => do pure (label, ← decodeShare label s)) with
+  | error e => rw [hm] at h; cases h
+  | ok labelled =>
+    rw [hm] at h
+    obtain ⟨hlen, hall⟩ := mapM_ok_zip _ _ _ hm
+    refine ⟨labelled.map (·.2), by simp [hlen], ?_, ?_⟩
+    · intro p hp
+      rw [List.zip_map_right, List.mem_map] at hp
+      obtain ⟨⟨⟨label, s⟩, ⟨label', r⟩⟩, hp', rfl⟩ := hp
+      have hf := hall _ hp'
+      simp only at hf ⊢
+      cases hd : decodeShare label s with
+      | error e => rw [hd] at hf; cases hf
+      | ok r' =>
+        rw [hd] at hf
+        have hf' : (Except.ok (label, r') : Except String (String × ShareRecord)) = .ok (label', r) := hf
+        rw [Except.ok.injEq, Prod.mk.injEq] at hf'
+        show decodeShare label s = .ok r
+        rw [hd, hf'.2]
+    have hb : ∀ {β γ : Type} (a : β) (f : β → Except String γ),
+        ((Except.ok a : Except String β) >>= f) = f a := fun _ _ => rfl
+    rw [hb] at h
+    generalize hrec : labelled.map (·.2) = records at h ⊢
+    by_cases h1 : (records.all fun x => x.setId == records.head!.setId) = true
+    case neg =>
+      simp only [h1, Bool.not_false, ↓reduceIte, hthrow] at h; cases h
+    by_cases h2 : (records.all fun x => x.k == records.head!.k) = true
+    case neg =>
+      simp only [h1, h2, Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte, hthrow] at h; cases h
+    by_cases h3 : (records.all fun x => x.fmt == records.head!.fmt) = true
+    case neg =>
+      simp only [h1, h2, h3, Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte, hthrow] at h; cases h
+    by_cases h4 : records.length < records.head!.k.toNat
+    · simp only [h1, h2, h3, h4, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hthrow] at h; cases h
+    simp only [h1, h2, h3, h4, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
+    have hne : records ≠ [] := by
+      intro h0'
+      subst h0'
+      have : inputs.length = 0 := by rw [← hlen, ← List.length_map (f := (·.2)), hrec]; rfl
+      exact h0 (List.isEmpty_iff_length_eq_zero.mpr this)
+    refine ⟨hne, ?_, by omega, ?_⟩
+    · intro r hr
+      simp only [List.all_eq_true, beq_iff_eq] at h1 h2 h3
+      exact ⟨h1 r hr, h2 r hr, h3 r hr⟩
+    cases hc : combine records.head!.k.toNat (records.map (·.share)) with
+    | error e =>
+      rw [hc] at h
+      cases e <;> simp only at h <;> (try split at h) <;> cases h
+    | ok tagged =>
+      rw [hc] at h
+      simp only at h
+      refine ⟨tagged, rfl, ?_⟩
+      cases hu : untagSecret records.head!.fmt records.head!.k.toNat tagged (tokensOf records) with
+      | some s' => rw [hu] at h; cases h; rfl
+      | none =>
+        rw [hu] at h
+        revert h
+        generalize records.head!.fmt = f
+        cases f <;> intro h <;> cases h
+
 /-! ## Splitting -/
 
 /-- **What `makeShares` returns.** When it succeeds (in the `qs3` format the CLI uses), the
