@@ -5,6 +5,7 @@ import QedShareProofs.CombineSplit
 import QedShareProofs.Forgery
 import QedShareProofs.SecrecyCard
 import QedShareProofs.Tower
+import QedShareProofs.AmdDetect
 
 /-!
 # Axiom audit
@@ -96,3 +97,9 @@ elab "#audit_axioms " id:ident : command => do
 #audit_axioms QedShare.GF2_128.card
 #audit_axioms QedShare.GF2_128.isField
 #audit_axioms QedShare.scale_eq_embed_mul
+
+/-! ## AMD tag (proofs/) -/
+
+#audit_axioms QedShare.Amd.checkPoly_ne_zero
+#audit_axioms QedShare.Amd.card_pass_le
+#audit_axioms QedShare.Amd.amd_detect
