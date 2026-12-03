@@ -73,6 +73,8 @@ top coefficient would not satisfy it.
   an LRAT certificate from a SAT solver and checks it with compiled code; the axiom records that
   the checker accepted it. So we trust the compiled checker, not the SAT solver.
 - Lean's standard axioms `propext`, `Classical.choice`, `Quot.sound`.
+- The compiler's `@[csimp]` substitution: it swaps a definition for a version that a checked
+  theorem proves equal (part of trusting the compiler, listed for transparency).
 - Mathlib's definitions of `Polynomial` and `Lagrange` (we trust that they mean what they say).
 
 [`proofs/QedShareProofs/Axioms.lean`](proofs/QedShareProofs/Axioms.lean) prints the axioms of every
@@ -117,7 +119,12 @@ qedshare combine shares/share-1.txt shares/share-3.txt shares/share-5.txt > secr
 ```
 
 `combine` refuses too few shares, duplicates, shares from different splits and damaged shares,
-and checks a CRC-32 tag over the secret after rebuilding it.
+and checks a CRC-32 tag over the secret after rebuilding it. `qedshare --help` (or
+`qedshare split --help`) lists every option, with examples and exit codes (`0` success, `1` error,
+`2` bad usage).
+
+Secrets can be up to **1 MiB** (a 1 MiB split or combine takes well under a second). Shamir sharing
+is meant for keys and passwords; to protect a large file, encrypt it and split the key.
 
 ### Share format
 
@@ -151,6 +158,11 @@ Field  →  Poly  →  Shamir  →  Encoding  →  QedShareCli     root package 
   stdin and the OS RNG.
 - **Spec next to implementation.** The constant-time multiply sits next to a readable textbook
   version (`mulSpec`), with a theorem that they agree on all 65,536 inputs.
+- **Fast paths proved equal to the spec (`@[csimp]`).** The definitions the proofs talk about are
+  written for clarity (lists, plain recursion), which would make large inputs slow or overflow the
+  stack. Where that matters (`interpolateShares`, hex `encode`/`decode`, the share parser's
+  `splitDash`), a loop or array version sits next to it with a theorem `spec = fast` marked
+  `@[csimp]`, so the compiler runs the fast version and every theorem still holds for it.
 - **`GF256` is its own type** wrapping `UInt8`, so byte arithmetic (`+` mod 256) can never be used
   by mistake where field arithmetic (XOR) was meant.
 - **Mathlib only in `proofs/`.** Building or using the CLI never downloads Mathlib. `proofs/`
