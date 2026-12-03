@@ -1,6 +1,7 @@
 import QedShareCli.Args
 import QedShareCli.Pipeline
 import QedShareCli.Main
+import QedShareCli.Facts
 
 /-!
 # QedShareCli

@@ -8,6 +8,7 @@ import QedShareProofs.Tower
 import QedShareProofs.AmdDetect
 import QedShareProofs.AmdEndToEnd
 import QedShareProofs.TokenEndToEnd
+import QedShareProofs.Cli
 
 /-!
 # Axiom audit
@@ -111,3 +112,8 @@ elab "#audit_axioms " id:ident : command => do
 #audit_axioms QedShare.Token.tokens_of_decode_forge
 #audit_axioms QedShare.Shamir.combine_detects_forgery_tok
 #audit_axioms QedShare.Shamir.perfect_secrecy_tok
+
+-- The CLI layer (pure part of `qedshare split` / `qedshare combine`).
+#audit_axioms QedShare.Cli.decodeShare_encodeRecord
+#audit_axioms QedShare.Cli.makeShares_eq
+#audit_axioms QedShare.Cli.recoverSecret_makeShares
