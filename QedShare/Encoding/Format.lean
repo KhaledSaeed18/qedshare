@@ -62,6 +62,68 @@ def splitDash : List Char → List (List Char)
       | [] => [[c]]
       | f :: fs => (c :: f) :: fs
 
+/-! ### Tail-recursive `splitDash` for compiled code
+
+`splitDash` recurses once per character, which overflows the stack on very long shares. The loop
+below is proved equal to it (`splitDash_eq_splitDashTR`, `@[csimp]`), so the compiler uses the
+loop and the proofs keep using `splitDash`. -/
+
+/-- Put `p` in front of the first field (or make it the only field). -/
+def prependHead (p : List Char) : List (List Char) → List (List Char)
+  | [] => [p]
+  | f :: fs => (p ++ f) :: fs
+
+/-- Loop for `splitDashTR`: `acc` holds the finished fields, `cur` the current field reversed. -/
+def splitDashAux : List Char → List Char → Array (List Char) → List (List Char)
+  | [], cur, acc => (acc.push cur.reverse).toList
+  | c :: cs, cur, acc =>
+    if c = '-' then splitDashAux cs [] (acc.push cur.reverse)
+    else splitDashAux cs (c :: cur) acc
+
+/-- Tail-recursive `splitDash`. -/
+def splitDashTR (cs : List Char) : List (List Char) := splitDashAux cs [] #[]
+
+/-- `splitDash` always returns at least one field. -/
+theorem splitDash_ne_nil (cs : List Char) : splitDash cs ≠ [] := by
+  cases cs with
+  | nil => simp [splitDash]
+  | cons c cs =>
+    unfold splitDash
+    split
+    · simp
+    · split <;> simp
+
+theorem splitDash_cons_of_ne (c : Char) (cs : List Char) (h : c ≠ '-') :
+    splitDash (c :: cs) = prependHead [c] (splitDash cs) := by
+  simp only [splitDash, h, ite_false]
+  cases splitDash cs <;> rfl
+
+theorem prependHead_prependHead (a b : List Char) (l : List (List Char)) :
+    prependHead a (prependHead b l) = prependHead (a ++ b) l := by
+  cases l <;> simp [prependHead]
+
+theorem prependHead_nil (l : List (List Char)) (h : l ≠ []) : prependHead [] l = l := by
+  cases l with
+  | nil => contradiction
+  | cons f fs => simp [prependHead]
+
+theorem splitDashAux_eq (cs cur : List Char) (acc : Array (List Char)) :
+    splitDashAux cs cur acc = acc.toList ++ prependHead cur.reverse (splitDash cs) := by
+  induction cs generalizing cur acc with
+  | nil => simp [splitDashAux, splitDash, prependHead]
+  | cons c cs ih =>
+    by_cases h : c = '-'
+    · subst h
+      simp only [splitDashAux, ↓reduceIte, ih, List.reverse_nil]
+      rw [prependHead_nil _ (splitDash_ne_nil cs)]
+      simp [splitDash, prependHead]
+    · simp [splitDashAux, h, ih, splitDash_cons_of_ne c cs h, prependHead_prependHead]
+
+/-- The loop computes exactly `splitDash`; the compiler uses it in place of `splitDash`. -/
+@[csimp] theorem splitDash_eq_splitDashTR : @splitDash = @splitDashTR := by
+  funext cs
+  simp [splitDashTR, splitDashAux_eq, prependHead_nil _ (splitDash_ne_nil cs)]
+
 /-- Read 4 big-endian bytes as a `UInt32`. -/
 def fromBytes4 : List UInt8 → Option UInt32
   | [a, b, c, d] =>

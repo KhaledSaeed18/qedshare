@@ -39,6 +39,23 @@ def interpolateShares (shares : List Share) : List GF256 :=
   let len := (shares.head?.map (·.ys.length)).getD 0
   (List.range len).map fun b => dot ws (shares.map fun sh => sh.ys.getD b 0)
 
+/-- Fast version of `interpolateShares`, used by compiled code. The specification reads byte `b`
+of each payload with `List.getD`, which walks the list, so the whole rebuild is quadratic in the
+secret length. Here every payload is turned into an `Array` once, and `Array.getD` is
+constant-time. -/
+def interpolateSharesFast (shares : List Share) : List GF256 :=
+  let ws := lagrangeWeights (shares.map (·.x))
+  let len := (shares.head?.map (·.ys.length)).getD 0
+  let payloads := shares.map (·.ys.toArray)
+  (List.range len).map fun b => dot ws (payloads.map fun a => a.getD b 0)
+
+/-- The fast rebuild computes exactly the specification. Marked `@[csimp]`, so the compiler runs
+`interpolateSharesFast` wherever the code says `interpolateShares`, while every theorem
+(including `combine_split`) stays about the readable `interpolateShares`. -/
+@[csimp] theorem interpolateShares_eq_fast : @interpolateShares = @interpolateSharesFast := by
+  funext shares
+  simp [interpolateShares, interpolateSharesFast, List.map_map, Function.comp_def]
+
 /-- Rebuild a secret from shares, with threshold `k`. Returns an error instead of a wrong
 answer whenever the shares are obviously unusable. -/
 def combine (k : Nat) (shares : List Share) : Except CombineError (List GF256) :=

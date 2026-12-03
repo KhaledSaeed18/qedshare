@@ -40,6 +40,51 @@ def decode : List Char → Option (List UInt8)
     return (h <<< 4 ||| l) :: bs
   | [_] => none
 
+/-! ## Tail-recursive versions for compiled code
+
+`encode` and `decode` recurse once per byte, so on a large secret the compiled code would run
+out of stack. The versions below use a loop with an accumulator. Each `@[csimp]` theorem proves
+it equal to the specification above, and the compiler then uses it in place of the
+specification. The proofs keep talking about `encode` / `decode`. -/
+
+/-- Loop for `decodeTR`: decoded bytes so far are in `acc`. -/
+def decodeAux : List Char → Array UInt8 → Option (List UInt8)
+  | [], acc => some acc.toList
+  | [_], _ => none
+  | hi :: lo :: rest, acc =>
+    match undigit hi, undigit lo with
+    | some h, some l => decodeAux rest (acc.push (h <<< 4 ||| l))
+    | _, _ => none
+
+/-- Tail-recursive `decode`. -/
+def decodeTR (cs : List Char) : Option (List UInt8) := decodeAux cs #[]
+
+theorem decodeAux_eq (cs : List Char) (acc : Array UInt8) :
+    decodeAux cs acc = (decode cs).map (acc.toList ++ ·) := by
+  induction cs, acc using decodeAux.induct with
+  | case1 acc => simp [decodeAux, decode]
+  | case2 c acc => simp [decodeAux, decode]
+  | case3 hi lo rest acc h l hh hl ih =>
+    simp only [decodeAux, decode, hh, hl, ih, Array.toList_push,
+      List.append_assoc, List.singleton_append]
+    cases decode rest <;> rfl
+  | case4 hi lo rest acc hne =>
+    simp only [decodeAux, decode]
+    cases hh : undigit hi <;> cases hl : undigit lo <;> simp_all
+
+@[csimp] theorem decode_eq_decodeTR : @decode = @decodeTR := by
+  funext cs
+  simp [decodeTR, decodeAux_eq]
+
+/-- Hex encoding as a `flatMap` (which Lean's compiler already runs as a loop). -/
+def encodeTR (bs : List UInt8) : List Char := bs.flatMap encodeByte
+
+@[csimp] theorem encode_eq_encodeTR : @encode = @encodeTR := by
+  funext bs
+  induction bs with
+  | nil => rfl
+  | cons b bs ih => simp [encode, encodeTR, ih] at *
+
 /-- Decoding one encoded byte gives the byte back (checked for all 256 bytes). -/
 theorem decode_encodeByte (b : UInt8) :
     (do let h ← undigit (digit (b >>> 4)); let l ← undigit (digit b); return h <<< 4 ||| l)

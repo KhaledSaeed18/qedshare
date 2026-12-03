@@ -25,8 +25,11 @@ coefficients per secret byte. -/
 def ValidRand (p : Params) (len : Nat) (rand : List Poly) : Prop :=
   rand.length = len ∧ ∀ r ∈ rand, r.length = p.k - 1
 
-instance (p : Params) (len : Nat) (rand : List Poly) : Decidable (ValidRand p len rand) := by
-  unfold ValidRand; infer_instance
+/-- Deciding `ValidRand` with `List.all`, which runs as a loop. (The generic instance for
+`∀ r ∈ rand, …` recurses once per secret byte and can overflow the stack on large secrets.) -/
+instance (p : Params) (len : Nat) (rand : List Poly) : Decidable (ValidRand p len rand) :=
+  decidable_of_iff (rand.length = len ∧ rand.all (·.length == p.k - 1) = true)
+    (by simp [ValidRand])
 
 /-- The share at index `x`: the value at `x` of every byte's polynomial `s :: r`. -/
 def shareAt (secret : List GF256) (rand : List Poly) (x : GF256) : Share :=
