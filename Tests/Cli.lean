@@ -41,6 +41,17 @@ def errContains {α : Type} (e : Except String α) (part : String) : Bool :=
   | .ok _ => false
   | .error msg => (msg.splitOn part).length > 1
 
+/-- Change character `i` (to `0`, or to `1` if it already is `0`). -/
+def damage (s : String) (i : Nat) : String :=
+  String.ofList (s.toList.set i (if s.toList[i]? == some '0' then '1' else '0'))
+
+/-- Split with deterministic "randomness" into the given form. -/
+def sharesOf (form : ShareForm) (k n : Nat) (secret : List UInt8) (seed : UInt32) : List String :=
+  let (random, s') := randBytes seed (randomBytesNeeded k secret.length)
+  let (setId, _) := randBytes s' 4
+  match makeShares k n secret random setId form with
+  | .ok s => s | .error _ => []
+
 /-- Shares of a fixed 2-of-3 split of "abc", and of a different split. -/
 def sharesA : List String :=
   match makeShares 2 3 "abc".toUTF8.toList (randBytes 1 20).1 [1, 2, 3, 4] with
@@ -54,10 +65,18 @@ def sharesB : List String :=
 def cases : List TestCase :=
   [ ⟨"args: no arguments shows help", okEq (parseArgs []) .help⟩,
     ⟨"args: split long flags",
-      okEq (parseArgs ["split", "--threshold", "3", "--shares", "5"]) (.split 3 5 none none)⟩,
+      okEq (parseArgs ["split", "--threshold", "3", "--shares", "5"]) (.split 3 5 none none .hex)⟩,
     ⟨"args: split short flags + files",
       okEq (parseArgs ["split", "-k", "2", "-n", "4", "--in", "s.bin", "--out-dir", "d"])
-        (.split 2 4 (some "s.bin") (some "d"))⟩,
+        (.split 2 4 (some "s.bin") (some "d") .hex)⟩,
+    ⟨"args: split --words",
+      okEq (parseArgs ["split", "-k", "2", "-n", "3", "--words"]) (.split 2 3 none none .words)⟩,
+    ⟨"args: convert --words with files",
+      okEq (parseArgs ["convert", "--words", "a", "b"]) (.convert .words ["a", "b"])⟩,
+    ⟨"args: convert --hex from stdin", okEq (parseArgs ["convert", "--hex"]) (.convert .hex [])⟩,
+    ⟨"args: convert needs exactly one form",
+      (parseArgs ["convert"]).toBool == false &&
+        (parseArgs ["convert", "--words", "--hex"]).toBool == false⟩,
     ⟨"args: split without threshold is an error",
       (parseArgs ["split", "--shares", "5"]).toBool == false⟩,
     ⟨"args: non-numeric threshold is an error",
@@ -83,6 +102,42 @@ def cases : List TestCase :=
         ("b", sharesA[1]!)]) "too long"⟩,
     ⟨"pipeline: 1 MiB secret round trip (limit; guards against quadratic code)",
       pipelineRoundTrip 2 3 (randBytes 5 maxSecretBytes).1 9 [2, 0]⟩,
+    ⟨"words: 2-of-3 round trip",
+      let ws := sharesOf .words 2 3 "abc".toUTF8.toList 11
+      okEq (recoverSecret [("a", ws[0]!), ("b", ws[2]!)]) "abc".toUTF8.toList⟩,
+    ⟨"words: 3-of-5 round trip of a 251-byte secret (the limit)",
+      let secret := (randBytes 31 251).1
+      let ws := sharesOf .words 3 5 secret 12
+      okEq (recoverSecret [("a", ws[4]!), ("b", ws[0]!), ("c", ws[2]!)]) secret⟩,
+    ⟨"words: a 252-byte secret is refused",
+      errContains (makeShares 2 3 (List.replicate 252 1) (randBytes 1 600).1 [0, 0, 0, 0] .words)
+        "at most 251 bytes"⟩,
+    ⟨"words: hex and word shares of one split combine together",
+      let hs := sharesOf .hex 2 3 "mixed".toUTF8.toList 13
+      let ws := sharesOf .words 2 3 "mixed".toUTF8.toList 13
+      okEq (recoverSecret [("a", hs[0]!), ("b", ws[1]!)]) "mixed".toUTF8.toList⟩,
+    ⟨"convert: hex → words → hex gives the same shares",
+      let hs := sharesOf .hex 3 4 "round".toUTF8.toList 14
+      let labelled := hs.map ("s", ·)
+      match convertShares .words labelled with
+      | .error _ => false
+      | .ok ws => okEq (convertShares .hex (ws.map ("s", ·))) hs⟩,
+    ⟨"convert: words → hex equals splitting to hex directly",
+      okEq (convertShares .hex ((sharesOf .words 2 2 [7, 8, 9] 15).map ("s", ·)))
+        (sharesOf .hex 2 2 [7, 8, 9] 15)⟩,
+    ⟨"convert: a share of a secret over 251 bytes stays hex",
+      errContains (convertShares .words
+        ((sharesOf .hex 2 2 (List.replicate 300 5) 16).map ("s", ·))) "too long for words"⟩,
+    ⟨"convert: a damaged share is rejected, not converted",
+      (convertShares .words [("s", damage sharesA[0]! 20)]).toBool == false⟩,
+    ⟨"words: unknown word error names the position, not the word",
+      let ws := sharesOf .words 2 2 [1, 2, 3] 17
+      let bad := " ".intercalate (((ws[0]!).splitOn " ").set 2 "secretword")
+      match recoverSecret [("a", bad), ("b", ws[1]!)] with
+      | .ok _ => false
+      | .error msg => (msg.splitOn "word 3").length > 1 && (msg.splitOn "secretword").length == 1⟩,
+    ⟨"detect: hex vs words",
+      looksHex "qs1-00-11" && !looksHex "acid device wagon" && !looksHex "abandon"⟩,
     ⟨"pipeline: whitespace around shares is fine",
       okEq (recoverSecret [("a", "  " ++ sharesA[0]! ++ "\n"), ("b", sharesA[1]!)])
         "abc".toUTF8.toList⟩ ] ++
