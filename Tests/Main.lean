@@ -1,4 +1,5 @@
 import Tests.Field
+import Tests.Tower
 import Tests.Poly
 import Tests.Shamir
 import Tests.Encoding
@@ -14,6 +15,7 @@ Run with `lake test`. Exits with the number of failed checks (0 = all passed).
 def main : IO UInt32 := do
   let mut failures := 0
   failures := failures + (← QedShare.Tests.Field.run)
+  failures := failures + (← QedShare.Tests.Tower.run)
   failures := failures + (← QedShare.Tests.Poly.run)
   failures := failures + (← QedShare.Tests.Shamir.run)
   failures := failures + (← QedShare.Tests.Encoding.run)
