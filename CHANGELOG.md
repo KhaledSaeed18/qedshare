@@ -6,6 +6,8 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-03
+
 ### Added
 - `qedshare verify`: runs every check `combine` runs and reports whether the shares rebuild a
   secret, without writing the secret anywhere. For testing stored shares.
@@ -230,7 +232,8 @@ First release.
   `perfect_secrecy` and `perfect_secrecy_card` (perfect secrecy), rejection of bad input, and the
   share encoding round trip. Axiom audit in CI.
 
-[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.5.1...v0.6.0
