@@ -126,10 +126,37 @@ def describeCombineError : CombineError → String
   | .inconsistent =>
     "the shares do not all fit together: at least one of them is wrong or forged"
 
+/-- Above this much work (shares² × payload bytes), `oddOneOut` is skipped: it runs `combine`
+once per share, and is only a hint. -/
+def maxOddOneOutWork : Nat := 64 * 1024 * 1024
+
+/-- After `combine` found that the shares do not all fit together: if leaving out exactly one
+share makes the rest fit (and pass the secret tag), return that share's label.
+
+Only tried with `k + 2` or more shares, so the rest still has `k + 1` shares to check against.
+If exactly one share is bad, this always finds it: without it, the `k + 1` or more genuine shares
+fit (`combine_consistent_split`); without any other share, the bad one is still among `k` or more
+genuine ones and is caught (`combine_detects_forgery`). With several bad shares it may find none,
+or (if the cheaters work together and few genuine shares are given) point at the wrong one, so it
+is reported as a hint, never as proof. -/
+def oddOneOut (k : Nat) (labelled : List (String × ShareRecord)) : Option String :=
+  let m := labelled.length
+  let len := (labelled.head?.map (·.2.share.ys.length)).getD 0
+  if m < k + 2 || m * m * len > maxOddOneOutWork then none
+  else
+    let fitsWithout (i : Nat) : Bool :=
+      match combine k ((labelled.eraseIdx i).map (·.2.share)) with
+      | .ok tagged => (stripTag (tagged.map (·.val))).isSome
+      | .error _ => false
+    match (List.range m).filter fitsWithout with
+    | [i] => labelled[i]?.map (·.1)
+    | _ => none
+
 /-- Rebuild the secret from labelled share strings (`label` names the file or line in errors). -/
 def recoverSecret (inputs : List (String × String)) : Except String (List UInt8) := do
   if inputs.isEmpty then throw "no shares given"
-  let records ← inputs.mapM fun (label, s) => decodeShare label s
+  let labelled ← inputs.mapM fun (label, s) => do pure (label, ← decodeShare label s)
+  let records := labelled.map (·.2)
   let first := records.head!
   if !records.all (·.setId == first.setId) then
     throw "the shares come from different splits (set ids differ)"
@@ -139,6 +166,12 @@ def recoverSecret (inputs : List (String × String)) : Except String (List UInt8
   if records.length < k then
     throw s!"this secret needs {k} shares, but only {records.length} were given"
   match combine k (records.map (·.share)) with
+  | .error .inconsistent =>
+    match oddOneOut k labelled with
+    | some label =>
+      throw s!"the shares do not all fit together: {label} is the odd one out (the other \
+        {records.length - 1} agree with each other), so it is probably wrong or forged"
+    | none => throw (describeCombineError .inconsistent)
   | .error e => throw (describeCombineError e)
   | .ok tagged =>
     match stripTag (tagged.map (·.val)) with
