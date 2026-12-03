@@ -44,7 +44,7 @@
     <tr><td><a href="./QedShare/Shamir/Split.html">QedShare.Shamir.Split</a></td><td><code>split</code>: one random polynomial per secret byte, evaluated at <code>x = 1 … n</code></td></tr>
     <tr><td><a href="./QedShare/Shamir/Combine.html">QedShare.Shamir.Combine</a></td><td><code>combine</code>: checks, consistency of extra shares, interpolation at 0</td></tr>
     <tr><td><a href="./QedShare/Shamir/Secrecy.html">QedShare.Shamir.Secrecy</a></td><td>Perfect secrecy: <code>k − 1</code> shares reveal nothing</td></tr>
-    <tr><td><a href="./QedShare/Encoding/Format.html">QedShare.Encoding</a></td><td>CRC-32, the AMD tag, hex, the <code>qs2</code> (and older <code>qs1</code>) share format, word shares</td></tr>
+    <tr><td><a href="./QedShare/Encoding/Format.html">QedShare.Encoding</a></td><td>CRC-32, the AMD tag, the share tokens, hex, the <code>qs3</code> (and older <code>qs2</code>, <code>qs1</code>) share format, word shares</td></tr>
     <tr><td><a href="./QedShareCli/Pipeline.html">QedShareCli</a></td><td>The command-line tool: arguments, files, OS randomness</td></tr>
   </tbody>
 </table></div>
@@ -63,6 +63,8 @@
     <tr><td>GF(2¹²⁸), built as a tower over GF(2⁸), is a field with 2¹²⁸ elements</td><td><a href="{{SRC:proofs/QedShareProofs/Tower.lean:GF2_128.isField}}">GF2_128.isField</a> ¹</td></tr>
     <tr><td>AMD tag: a tagged secret decodes back; a change <code>a·E + Δ</code> (<code>a ≠ 0</code>, not the identity) passes for at most <code>D + 2</code> of the 2¹²⁸ keys</td><td><a href="{{DOC:QedShare.Amd.decode_encode}}">Amd.decode_encode</a>, <a href="{{SRC:proofs/QedShareProofs/AmdDetect.lean:amd_detect}}">amd_detect</a> ¹</td></tr>
     <tr><td>End to end (<code>qs2</code>): forgers holding at most <code>k − 1</code> shares get a changed result accepted with probability at most <code>(D + 2) / 2¹²⁸</code>, if only one honest share is given or they only use their own indices (not in every case: see the README)</td><td><a href="{{SRC:proofs/QedShareProofs/AmdEndToEnd.lean:combine_detects_forgery_whp}}">combine_detects_forgery_whp</a> ¹</td></tr>
+    <tr><td>End to end (<code>qs3</code>, with share tokens): forgers holding at most <code>k − 1</code> shares and tokens get a changed result accepted with probability at most <code>(D + 2) / 2¹²⁸</code>, whatever they do, next to any number of honest shares</td><td><a href="{{SRC:proofs/QedShareProofs/TokenEndToEnd.lean:combine_detects_forgery_tok}}">combine_detects_forgery_tok</a> ¹, <a href="{{DOC:QedShare.Token.decode_encode}}">Token.decode_encode</a></td></tr>
+    <tr><td>Any <code>k − 1</code> shares with their tokens are equally consistent with every secret</td><td><a href="{{SRC:proofs/QedShareProofs/TokenEndToEnd.lean:perfect_secrecy_tok}}">perfect_secrecy_tok</a> ¹</td></tr>
     <tr><td>Hex shares round-trip</td><td><a href="{{DOC:QedShare.Encoding.decode_encode}}">Encoding.decode_encode</a>, <a href="{{DOC:QedShare.Encoding.stripTag_withTag}}">stripTag_withTag</a></td></tr>
     <tr><td>Word shares round-trip</td><td><a href="{{DOC:QedShare.Mnemonic.decode_encode}}">Mnemonic.decode_encode</a>, <a href="{{DOC:QedShare.Bits.unpack_pack}}">Bits.unpack_pack</a></td></tr>
     <tr><td>The word list: 2048 distinct words, 4 letters identify a word</td><td><a href="{{DOC:QedShare.Wordlist.words_injective}}">words_injective</a>, <a href="{{DOC:QedShare.Wordlist.prefix_unique}}">prefix_unique</a></td></tr>

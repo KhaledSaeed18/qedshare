@@ -61,9 +61,9 @@ exact code the executable runs, not just tests.
 - **Catches forged shares.** Give `combine` one share more than needed and every forgery is
   refused, with no probability at all (`combine_detects_forgery`); with two or more extra shares
   it also names the share that does not fit. With exactly `k` shares, a 32-byte AMD tag over
-  GF(2¹²⁸) and a 16-byte token in every `qs3` share refuse every forgery we know of, including
-  the one that beats the AMD tag alone; the proof for every forging strategy is in progress
-  (see [Forged shares](#forged-shares)).
+  GF(2¹²⁸) and a 16-byte token in every `qs3` share refuse **every** forgery except with
+  probability at most about 2⁻¹¹², whatever the forgers do (`combine_detects_forgery_tok`; see
+  [Forged shares](#forged-shares)).
 - **Constant-time-style arithmetic.** GF(2⁸) multiply with no branches and no table lookups on
   secret data, proven equal to the textbook multiply on all 65,536 inputs.
 - **Two share forms.** Compact hex (`qs3-…`) for copy-paste, or **words** for writing on paper,
@@ -170,8 +170,8 @@ qedshare convert --hex shares/share-2.txt                               # words 
 > [!TIP]
 > **Bring one share more than you need.** With `k + 1` or more shares, `combine` checks that the
 > shares all fit together, which refuses every forged or wrong share with certainty. With exactly
-> `k`, the AMD tag and the share tokens are what is left, and their proof is still partial (see
-> [Forged shares](#forged-shares)).
+> `k`, the AMD tag and the share tokens refuse forgeries with probability at least
+> `1 − (D + 2) / 2¹²⁸`, which is overwhelming but not certain (see [Forged shares](#forged-shares)).
 
 > [!TIP]
 > Shamir sharing is meant for keys and passwords. To protect a large file, encrypt it with a
@@ -238,14 +238,16 @@ flowchart LR
 | 12 | AMD tag: decoding a correctly tagged secret gives it back; and for every secret and every change `E ↦ a·E + Δ` (`a ≠ 0`) other than the identity, at most `D + 2` of the 2¹²⁸ keys let the changed bytes pass the tag check | `Amd.decode_encode`, `Amd.amd_detect` (with `Amd.chooseD_spec`) | ✅ proven |
 | 13 | End to end, for `qs2`, over all randomness: with forgers holding the shares at `T` (at most `k − 1`) and handing in any shares built from them, next to honest shares, `combine` accepts changed bytes for at most a `(D + 2) / 2¹²⁸` fraction of random choices, **if** only one honest share is given **or** every forged share uses an index in `T` | `Shamir.combine_detects_forgery_whp` (with `rebuild_eq`: the rebuilt bytes are `a·E + Δ`) | ✅ proven |
 | 14 | `qs3` share tokens: decoding a correctly tagged secret with the tokens of its own token polynomial gives the secret back | `Token.decode_encode` | ✅ proven |
-| 15 | End to end, for `qs3`, over all randomness: the same bound **with no case condition** (any number of honest shares, any forged indices), and `k − 1` shares with their tokens still reveal nothing about the secret | — | 🚧 in progress |
+| 15 | End to end, for `qs3`, over all randomness: with forgers holding the shares and tokens at `T` (at most `k − 1`) and handing in **any** shares with **any** tokens, next to **any** number of honest shares (at least one), `combine` accepts changed bytes for at most a `(D + 2) / 2¹²⁸` fraction of random choices. No case condition | `Shamir.combine_detects_forgery_tok` (with `Token.tokens_of_decode_forge`: the rebuilt tokens are `a·G(i) + D(i)`) | ✅ proven |
+| 16 | Perfect secrecy with tokens: any `k − 1` shares **with their tokens** are equally consistent with every possible secret | `Shamir.perfect_secrecy_tok` | ✅ proven |
 
 All names are in the `QedShare` namespace. Each one is in the
 [API docs](https://khaledsaeed18.github.io/qedshare/) with its exact statement, a plain-English
 doc comment and a link to its source. (`combine_split`, `combine_detects_forgery`,
 `combine_consistent_split`, the interpolation theorems and `perfect_secrecy_card` need Mathlib, so
 they live in [`proofs/`](proofs/), which the API docs do not cover; so do the GF(2¹²⁸) field
-facts, `amd_detect` and `combine_detects_forgery_whp`.) CI also checks that the word list is byte-for-byte the official BIP-39 English list
+facts, `amd_detect`, `combine_detects_forgery_whp`, `combine_detects_forgery_tok` and
+`perfect_secrecy_tok`.) CI also checks that the word list is byte-for-byte the official BIP-39 English list
 (SHA-256 `2f5eed53…3b24dbda`).
 
 How the headline theorems build on each other:
@@ -271,9 +273,12 @@ flowchart BT
     hexrt["Hex.decode_encode"] --> enc["Encoding.decode_encode"]
     tower["GF2_128.isField<br/>tower of quadratic extensions"] --> amd["amd_detect<br/>forgery passes for ≤ D + 2 keys"]
     poly["Mathlib: a nonzero polynomial<br/>has ≤ degree roots"] --> amd
-    amd --> whp["combine_detects_forgery_whp<br/>end to end, two cases"]
+    amd --> whp["combine_detects_forgery_whp<br/>qs2, end to end, two cases"]
     ps --> whp
     interp --> whp
+    whp --> tok["combine_detects_forgery_tok<br/>qs3, end to end, every strategy"]
+    van --> tok
+    ps --> pst["perfect_secrecy_tok<br/>k − 1 shares with tokens"]
 ```
 
 <details>
@@ -330,9 +335,9 @@ the kernel checks itself and which adds no axiom.
 
 | Attacker | Defence |
 |----------|---------|
-| Holds up to `k − 1` shares | Perfect secrecy (`perfect_secrecy`, `perfect_secrecy_card`) |
+| Holds up to `k − 1` shares | Perfect secrecy (`perfect_secrecy`, `perfect_secrecy_card`; with the `qs3` tokens, `perfect_secrecy_tok`) |
 | Supplies a corrupted or mistyped share | Per-share CRC-32 rejects it before combining (catches accidents, not attacks) |
-| Forges or changes their own share on purpose | With `k + 1` or more shares: refused, for every forgery (`combine_detects_forgery`), and named when `k + 2` or more are given. With exactly `k` `qs3` shares: the AMD tag and the share tokens; every known attack is refused (tested in CI), and the proof for every strategy is in progress. With exactly `k` old `qs2` shares: refused by the AMD tag except with probability at most `(D + 2) / 2¹²⁸`, in the cases below; **not detected** when forgers holding `k − 1` shares hand in a share under a new index next to two or more honest shares. With exactly `k` old `qs1` shares: **not detected** |
+| Forges or changes their own share on purpose | With `k + 1` or more shares: refused, for every forgery (`combine_detects_forgery`), and named when `k + 2` or more are given. With exactly `k` `qs3` shares: refused by the AMD tag and the share tokens except with probability at most `(D + 2) / 2¹²⁸`, for every forging strategy (`combine_detects_forgery_tok`). With exactly `k` old `qs2` shares: refused by the AMD tag except with probability at most `(D + 2) / 2¹²⁸`, in the cases below; **not detected** when forgers holding `k − 1` shares hand in a share under a new index next to two or more honest shares. With exactly `k` old `qs1` shares: **not detected** |
 | Mixes shares from two different splits | Random set id in every share; a mismatch is rejected |
 | Supplies duplicate shares, too few shares, or `x = 0` | `combine_rejects_duplicates`, `combine_rejects_too_few`, `combine_rejects_zero_index` |
 | A wrong share set gets past the checks above | The AMD tag (`qs2`, `qs3`; CRC-32 for `qs1`), split together with the secret, is checked after combining, then (`qs3`) every share's token |
@@ -381,13 +386,13 @@ real binary on every push:
 |---------------------------|-----------------|----------------|-------------|
 | `k + 1`, at least `k` of them genuine | refused: "at least one of them is wrong or forged" | same | same |
 | `k + 2` or more, at least `k` genuine | refused, and the forged share is named as the odd one out | same | same |
-| exactly `k`, only one of them honest | refused: "integrity check failed"¹ | refused, except with probability ≤ `(D + 2) / 2¹²⁸` | the forged secret is returned |
-| exactly `k`, the forgers' shares and the indices they hand in cover at most `k − 1` indices | refused¹ | refused, except with probability ≤ `(D + 2) / 2¹²⁸` | the forged secret is returned |
-| exactly `k`, two or more honest, forgers hold `k − 1` shares and use a new index (the cancel attack) | refused: "integrity check failed"¹ | **the forgers' chosen secret is returned** | same |
+| exactly `k`, only one of them honest | refused: "integrity check failed", except with probability ≤ `(D + 2) / 2¹²⁸`¹ | refused, except with probability ≤ `(D + 2) / 2¹²⁸` | the forged secret is returned |
+| exactly `k`, the forgers' shares and the indices they hand in cover at most `k − 1` indices | refused, except with probability ≤ `(D + 2) / 2¹²⁸`¹ | refused, except with probability ≤ `(D + 2) / 2¹²⁸` | the forged secret is returned |
+| exactly `k`, two or more honest, forgers hold `k − 1` shares and use a new index (the cancel attack) | refused, except with probability ≤ `(D + 2) / 2¹²⁸`¹ | **the forgers' chosen secret is returned** | same |
 
-¹ Checked by the tests and by CI with the scripts above. The proof that `qs3` refuses every
-forging strategy, except with probability at most `(D + 2) / 2¹²⁸`, is in progress (theorem 15
-in [Guarantees](#guarantees)); until it is done, the proven bound is the `qs2` one.
+¹ One theorem covers every row with exactly `k` `qs3` shares, and every other forging strategy:
+`combine_detects_forgery_tok` (theorem 15 in [Guarantees](#guarantees)). For `qs3`, `D` counts
+the blocks of the secret and the `k` token coefficients together.
 
 So **bring at least one share more than the threshold** whenever you combine. The refusal with
 `k + 1` is certain, not probabilistic, and holds whenever at least `k` of the given shares are
@@ -415,13 +420,16 @@ of Cramer, Dodis, Fehr, Padró and Wichs (EUROCRYPT 2008), adapted to the `a ≠
   secret at all, and the forgers make them a valid tagged encoding of a secret of their choice. No
   tag inside the secret can catch this. [`scripts/cancel-attack.py`](scripts/cancel-attack.py)
   does it; the tests check that it still beats `qs2`.
-- **Share tokens (`qs3`) close it.** `split` also draws a random polynomial `G` of degree `k − 1`
+- **Share tokens (`qs3`) close it, proven.** `split` also draws a random polynomial `G` of degree `k − 1`
   over GF(2¹²⁸), shares its `k` coefficients with the secret (inside the AMD tag), and gives share
   `i` the token `G(i)` (16 bytes, not interpolated). `combine` rebuilds `G` and checks every given
   share's token. Forgers with `k − 1` shares see `k − 1` values of `G`, so its value at any other
   index is uniform to them: when the honest terms cancel, the honest shares' tokens do not fit the
-  forgers' `G`, and a share under a new index needs a token they cannot predict. CI runs the
-  cancel attack against `qs3` and checks that it is refused.
+  forgers' `G`, and a share under a new index needs a token they cannot predict.
+  `combine_detects_forgery_tok` proves the `(D + 2) / 2¹²⁸` bound for **every** forging strategy,
+  with no case condition, and `perfect_secrecy_tok` proves that the tokens of `k − 1` shares
+  reveal nothing about the secret. CI also runs the cancel attack against `qs3` and checks that it
+  is refused.
 
 <details>
 <summary><b>Why not Feldman verifiable secret sharing?</b></summary>
@@ -438,9 +446,9 @@ shareholder can check their share. It was the original plan, and it was dropped:
   `split` on your own machine.
 
 The consistency check above handles cheating shareholders with only GF(2⁸) arithmetic, and keeps
-perfect secrecy. With exactly `k` shares, the AMD tag above helps in the cases listed, again with
-only binary field arithmetic and without weakening perfect secrecy (the key `x` is split with the
-secret).
+perfect secrecy. With exactly `k` shares, the AMD tag and the share tokens above refuse every
+forgery with overwhelming probability, again with only binary field arithmetic and without
+weakening perfect secrecy (the key `x` and the token polynomial are split with the secret).
 
 </details>
 
