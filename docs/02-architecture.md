@@ -52,6 +52,7 @@ to prove).
 │   ├── QedShareProofs/        # Field, PolyBridge, Interpolate, CombineSplit, SecrecyCard, Axioms
 │   ├── lakefile.toml
 │   └── lean-toolchain         # same version as the root one
+├── docbuild/                  # nested Lake package: doc-gen4 API docs (requires qedshare)
 ├── docs/                      # planning + design docs
 ├── lakefile.toml
 └── lean-toolchain

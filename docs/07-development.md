@@ -59,6 +59,31 @@ Runs on every push and pull request to `main`, using `leanprover/lean-action@v1`
 3. `gh release create vX.Y.Z --verify-tag --notes-file <notes>`. The notes should list what is
    proven and what is not, matching `docs/03-theorems.md`.
 
+## 5. API docs (`docbuild/`, `.github/workflows/docs.yml`)
+
+The HTML API docs are made by [doc-gen4](https://github.com/leanprover/doc-gen4) from the doc
+comments. As doc-gen4 recommends, it runs from a nested package, `docbuild/`, which requires the
+root package by path and doc-gen4 by the tag matching `lean-toolchain`. So the root package gains
+no dependency. Its downloaded packages go to the root `.lake/packages` (`packagesDir`).
+
+```sh
+cd docbuild
+lake build QedShare:docs QedShareCli:docs      # ~3 min the first time (doc-gen4 + Lean core docs)
+cd .lake/build/doc && python3 -m http.server    # then open http://localhost:8000
+```
+
+The pages must be served over HTTP; opening the files directly breaks search and navigation.
+Every declaration links to its source on GitHub at the built commit.
+
+- **Scope:** only the root libraries `QedShare` and `QedShareCli`. doc-gen4 also documents every
+  module a library imports, so documenting `proofs/` would mean documenting all of Mathlib (hours
+  of CI). The `proofs/` theorems are listed in `docs/03-theorems.md` and linked from the README.
+- **Toolchain bump:** change `rev` in `docbuild/lakefile.toml` to the new tag, copy
+  `lean-toolchain` into `docbuild/`, and run `lake update doc-gen4` there.
+- **Publishing:** the `docs` workflow builds on every push to `main` that touches the root
+  package's code or `docbuild/` (or by hand, `workflow_dispatch`) and deploys to GitHub Pages
+  (Settings → Pages → Source: GitHub Actions).
+
 ## Daily commands
 
 ```sh
