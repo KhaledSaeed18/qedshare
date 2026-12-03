@@ -322,9 +322,8 @@ def describeShares (inputs : List (String × String)) : Except String (List Stri
 
 /-- Remove a leading byte-order mark, which some editors put at the start of a text file. -/
 def dropBom (s : String) : String :=
-  match s.toList with
-  | '﻿' :: cs => String.ofList cs
-  | _ => s
+  -- Only the first character is looked at: the text may be many megabytes long.
+  if s.startsWith "\uFEFF" then (s.drop 1).toString else s
 
 /-- The non-blank lines of a text, each with its line number (counting from 1). -/
 def numberedLines (text : String) : List (Nat × String) :=
