@@ -65,7 +65,7 @@ Step-by-step instructions: [`07-development.md`](07-development.md).
 - [x] Tag `v0.2.0` (first release)
 
 ## Phase 6 — Polish & publish
-- [ ] README "what is proven" table matches reality
+- [x] README "what is proven" table matches reality
 - [ ] doc-gen4 API docs on GitHub Pages
 - [ ] Reservoir listing (check its current inclusion requirements)
 - [ ] Blog post / write-up (also usable for CENG625)
