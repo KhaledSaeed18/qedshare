@@ -7,8 +7,9 @@ All laws are proved first for the textbook `mulSpecByte` / constant-time `mulByt
 `bv_decide`, then lifted to `GF256`.
 
 `bv_decide` turns a goal about fixed-width bit vectors into a SAT problem and asks a SAT solver
-(CaDiCaL) for a proof. The kernel then checks the solver's certificate, trusting the
-`Lean.ofReduceBool` axiom (see `docs/03-theorems.md`, "Trusted base").
+(CaDiCaL) for a proof. The solver's LRAT certificate is checked by compiled code, and each
+`bv_decide` call adds one auxiliary axiom (`<theorem>._native.bv_decide.ax_…`) recording that the
+checker accepted it (see `docs/03-theorems.md`, "Trusted base").
 -/
 
 namespace QedShare
