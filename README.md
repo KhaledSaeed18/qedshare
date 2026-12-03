@@ -1,40 +1,208 @@
+<div align="center">
+
 # qedshare
 
-[![CI](https://github.com/KhaledSaeed18/qedshare/actions/workflows/ci.yml/badge.svg)](https://github.com/KhaledSaeed18/qedshare/actions/workflows/ci.yml)
-[![API docs](https://github.com/KhaledSaeed18/qedshare/actions/workflows/docs.yml/badge.svg)](https://khaledsaeed18.github.io/qedshare/)
+**Shamir's Secret Sharing, with the important parts proven in Lean 4.**
 
 *Pronounced "Q-E-D share". Q.E.D. is how a proof ends.*
 
-A **formally verified Shamir's Secret Sharing tool**, written in [Lean 4](https://lean-lang.org).
+[![CI](https://github.com/KhaledSaeed18/qedshare/actions/workflows/ci.yml/badge.svg)](https://github.com/KhaledSaeed18/qedshare/actions/workflows/ci.yml)
+[![API docs](https://github.com/KhaledSaeed18/qedshare/actions/workflows/docs.yml/badge.svg)](https://khaledsaeed18.github.io/qedshare/)
+[![Release](https://img.shields.io/github/v/release/KhaledSaeed18/qedshare?label=release&color=blue)](https://github.com/KhaledSaeed18/qedshare/releases)
+[![Lean](https://img.shields.io/badge/Lean-v4.36.0-0b3d91)](lean-toolchain)
+[![sorry](https://img.shields.io/badge/sorry-0-brightgreen)](#guarantees)
+[![Axiom audit](https://img.shields.io/badge/axiom%20audit-in%20CI-brightgreen)](proofs/QedShareProofs/Axioms.lean)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
+[Quick start](#quick-start) ·
+[How it works](#how-it-works) ·
+[Guarantees](#guarantees) ·
+[Word shares](#word-shares) ·
+[Threat model](#threat-model) ·
+[API docs](https://khaledsaeed18.github.io/qedshare/)
+
+</div>
 
 Split a secret (a password-manager master key, an SSH key, a wallet seed) into `n` shares so that
-**any `k` shares rebuild it** and **any `k − 1` shares reveal nothing at all** — and have the
-important guarantees checked by Lean's kernel as theorems, not just by tests.
+**any `k` shares rebuild it** and **any `k − 1` shares reveal nothing at all**. qedshare is a
+small command-line tool whose key properties are **theorems checked by Lean's kernel**, about the
+exact code the executable runs, not just tests.
 
-> **Status:** 🚧 Early development. The CLI works and all the guarantees below are proven (no
-> `sorry`; CI fails on any). It has not been audited. Do not use for real secrets yet.
+> [!WARNING]
+> **Early development, not audited.** The CLI works and every guarantee below is proven (zero
+> `sorry`; CI fails on any). Do not use it for real secrets yet.
 
----
+## Contents
 
-## Why
+- [Highlights](#highlights)
+- [Quick start](#quick-start)
+- [How it works](#how-it-works)
+- [Usage](#usage)
+- [Word shares](#word-shares)
+- [Guarantees](#guarantees)
+- [What you have to trust](#what-you-have-to-trust)
+- [Threat model](#threat-model)
+- [Share format](#share-format)
+- [Design](#design)
+- [Building](#building)
+- [Prior work](#prior-work)
+- [Contributing, security, changelog](#contributing-security-changelog)
+- [License](#license)
 
-Shamir's Secret Sharing is simple math, but implementations break in small, dangerous ways:
-handing out the share at `x = 0` (which *is* the secret), forcing the top random coefficient to be
-nonzero, accepting duplicate shares, mixing shares from different splits, or leaking secret bytes
-through timing in table-based field arithmetic.
+## Highlights
 
-This project's goal is a small, usable CLI where the logical failure modes are **proven
-impossible**. Timing is handled with branch-free, table-free arithmetic: best effort, not proven.
+- **Proven correct.** Any `k` distinct shares of one split rebuild exactly the secret
+  (`combine_split`).
+- **Proven secret.** Any `k − 1` shares are equally consistent with every possible secret
+  (`perfect_secrecy`), stated over *all* randomness, so the classic "nonzero top coefficient" bug
+  cannot hide.
+- **Proven careful.** No share at `x = 0`, distinct indices, and rejection of duplicates, too few
+  shares and `x = 0`.
+- **Constant-time-style arithmetic.** GF(2⁸) multiply with no branches and no table lookups on
+  secret data, proven equal to the textbook multiply on all 65,536 inputs.
+- **Two share forms.** Compact hex (`qs1-…`) for copy-paste, or **words** for writing on paper,
+  with a proven round trip for both. Hex and word shares mix freely in `combine`.
+- **Fails loudly.** Per-share CRC-32, a random set id against mixing splits, and a CRC-32 tag over
+  the rebuilt secret. Error messages never contain secret bytes.
+- **Audited axioms.** Every headline theorem's axioms are printed and checked in CI; anything
+  outside the trusted base (a `sorry`, `native_decide`, a stray `axiom`) fails the build.
 
-### How this differs from existing Lean work
+## Quick start
 
-Shamir's scheme has already been formalized in Lean + Mathlib, as math about an abstract field
-(for example [wkshum/SecretSharingScheme](https://github.com/wkshum/SecretSharingScheme) and
-[vocdoni/masked-shamir-shares-lean](https://github.com/vocdoni/masked-shamir-shares-lean)).
-`qedshare` is not another formalization of the math. It is a **verified implementation you can
-actually run**: byte-level GF(2⁸) arithmetic with a constant-time multiply proven equal to the
-textbook one, a concrete share format, and a CLI. The theorems are about the exact code that the
-executable runs.
+```sh
+# 1. Install elan (the Lean version manager); the pinned toolchain is fetched automatically.
+curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+
+# 2. Build (no Mathlib needed for the CLI).
+git clone https://github.com/KhaledSaeed18/qedshare && cd qedshare
+lake build
+alias qedshare="$PWD/.lake/build/bin/qedshare"
+```
+
+Split a secret into 3 shares, any 2 of which rebuild it:
+
+```console
+$ printf 'correct horse battery staple' | qedshare split -k 2 -n 3
+qs1-94828cd0-02-01-07562a317ef394213376c744c36e9a98812a3e5862fe477f6b4ddc4fca5b866f-1f66a5d7
+qs1-94828cd0-02-02-ab1dc2f45358af22de5d031d32bc898885c8d3264f871b62750a1731c934a5ee-9ac24688
+qs1-94828cd0-02-03-cf249ab748c84f238544b62a94f271717096880c54592f697f37a71bc8114d91-72e80aa8
+```
+
+The same, as words:
+
+```console
+$ printf 'correct horse battery staple' | qedshare split -k 2 -n 3 --words > shares.txt
+$ cat shares.txt
+accuse possible hole elite cactus mother champion arch future join early thrive betray diamond …
+accuse possible hole elite cage avoid team dynamic click fever unfold damage balcony rain …
+accuse possible hole elite cage mosquito insect pave alien alien insect notice liquid crush …
+
+$ head -n 2 shares.txt | qedshare combine
+correct horse battery staple
+```
+
+## How it works
+
+Each byte of the secret is the constant term of its own random polynomial of degree `k − 1` over
+the finite field GF(2⁸). A share is the value of every polynomial at one point `x ∈ {1, …, n}`.
+Any `k` points pin down a degree-`(k − 1)` polynomial (Lagrange interpolation), so `k` shares give
+back the constant term, the secret; `k − 1` points are consistent with every constant term
+equally often.
+
+```mermaid
+flowchart LR
+    subgraph SPLIT["split -k K -n N"]
+        direction TB
+        sec["secret bytes"] --> tag["append tag = CRC-32(secret)"]
+        tag --> poly["one random polynomial per byte<br/>f(x) = byte + r₁x + … + r₍ₖ₋₁₎xᵏ⁻¹"]
+        rng[("OS random<br/>bytes")] -.-> poly
+        poly --> eval["evaluate at x = 1 … N<br/>(Horner, GF(2⁸))"]
+    end
+    eval --> s1["share 1"]
+    eval --> s2["share 2"]
+    eval --> sd["…"]
+    eval --> sn["share N"]
+    subgraph COMBINE["combine (any K shares)"]
+        direction TB
+        chk["decode and check<br/>each share"] --> lag["Lagrange interpolation<br/>at x = 0, per byte"]
+        lag --> tagchk["check the tag"]
+    end
+    s1 --> chk
+    sn --> chk
+    tagchk --> out["secret bytes"]
+```
+
+Arithmetic is byte-wise in GF(2⁸) with the AES polynomial `x⁸ + x⁴ + x³ + x + 1` (`0x11B`):
+addition is XOR, and multiplication is a branch-free shift-and-add loop with no lookup tables.
+
+## Usage
+
+| Command | What it does |
+|---------|--------------|
+| `qedshare split -k <k> -n <n> [--words] [--in <file>] [--out-dir <dir>]` | Read the secret from stdin (or `--in`), print `n` shares, one per line; with `--out-dir`, write `share-<i>.txt` files (owner read/write only) |
+| `qedshare combine [<share-file>…]` | Rebuild the secret from shares (files, or one per line on stdin) and write it to stdout; hex and word shares can be mixed |
+| `qedshare convert --words\|--hex [<share-file>…]` | Rewrite shares in the other form; every share is fully checked, the secret is never rebuilt |
+| `qedshare --help`, `split --help`, `combine --help` | Full usage, with examples |
+
+```sh
+qedshare split --threshold 3 --shares 5 < secret.txt > shares.txt     # 3-of-5, hex, to stdout
+qedshare split -k 2 -n 3 --words --in key.bin --out-dir shares/        # 2-of-3, words, to files
+qedshare combine shares/share-1.txt shares/share-3.txt > key.bin       # any 2 of them
+head -n 3 shares.txt | qedshare combine > secret.txt                    # shares on stdin
+qedshare convert --hex shares/share-2.txt                               # words → hex
+```
+
+| Limit | Value |
+|-------|-------|
+| Threshold and share count | `2 ≤ k ≤ n ≤ 255` |
+| Secret size | up to **1 MiB** (a 1 MiB split or combine takes well under a second) |
+| Secret size for word shares | up to **251 bytes** |
+| Exit codes | `0` success · `1` error (unreadable input, rejected shares) · `2` bad usage |
+
+> [!TIP]
+> Shamir sharing is meant for keys and passwords. To protect a large file, encrypt it with a
+> normal tool and split the key.
+
+The secret is never a command-line argument (it would land in shell history and the process
+list): it is read from stdin or a file only.
+
+## Word shares
+
+`split --words` writes each share as a line of words from the
+[BIP-39 English word list](https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt)
+(2048 words, 11 bits each). Words are easier than hex to write on paper, read aloud, and check.
+
+```mermaid
+flowchart LR
+    rec["share record<br/>(same as qs1)"] --> bytes["bytes<br/>1 ‖ setid ‖ k ‖ x ‖ len ‖ payload ‖ crc32"]
+    bytes --> bits["bits<br/>most significant first"]
+    bits --> groups["groups of 11 bits<br/>last one padded with 0"]
+    groups --> words["one word per group<br/>words[0 … 2047]"]
+```
+
+- **Forgiving input.** Upper or lower case, any spacing, and the first **4 letters** of a word are
+  enough (`aban` → `abandon`). Lean proves that 4 letters never fit two words (`prefix_unique`).
+- **Helpful errors.** A typo is reported by position (`word 4 is not in the word list`); the word
+  itself is never echoed.
+- **Same record as hex.** A word share carries exactly the data of its `qs1` form (set id, `k`,
+  `x`, payload, checksum), so `convert` is lossless both ways and every check still applies.
+- **Length.** A secret of `L` bytes becomes `⌈8·(L + 16) / 11⌉` words:
+
+  | Secret | 16 bytes | 28 bytes | 32 bytes | 64 bytes | 251 bytes (max) |
+  |--------|---------:|---------:|---------:|---------:|----------------:|
+  | Words per share | 24 | 32 | 35 | 59 | 195 |
+
+> [!NOTE]
+> **All shares of one split start with the same 4 words.** The first 44 bits are the format
+> version, the random set id and half of `k`, which are public and identical for every share of a
+> split (the set id is in hex shares too). Nothing secret is in them; they let `combine` tell
+> shares of different splits apart.
+
+> [!CAUTION]
+> **Word shares are not BIP-39 mnemonics.** qedshare only borrows the word list. A word share is
+> not a wallet seed phrase, and a wallet will not accept it (or worse, will derive an unrelated
+> wallet from it). qedshare is not compatible with SLIP-39 either: SLIP-39 requires PBKDF2,
+> HMAC-SHA256 and its own checksum, which are out of scope here.
 
 ## Guarantees
 
@@ -46,21 +214,52 @@ executable runs.
 | 4 | Any `k` or more distinct shares from one split reconstruct the exact secret | `Shamir.combine_split` (from `Poly.interpolate_correct`, with Mathlib's Lagrange interpolation) | ✅ proven |
 | 5 | Any `k − 1` shares are equally consistent with every possible secret (perfect secrecy) | `Shamir.perfect_secrecy` (bijection form), `perfect_secrecy_card` + `validRand_finite` (counting form) | ✅ proven |
 | 6 | Invalid parameters, duplicate shares, too few shares and `x = 0` are rejected | `Shamir.Params.mk?_isSome_iff`, `combine_rejects_duplicates`, `combine_rejects_too_few`, `combine_rejects_zero_index` | ✅ proven |
-| 7 | Share encoding round-trips (`decode ∘ encode = id`) | `Encoding.decode_encode`, `stripTag_withTag` | ✅ proven |
+| 7 | Hex share encoding round-trips (`decode ∘ encode = id`) | `Encoding.decode_encode`, `stripTag_withTag` | ✅ proven |
+| 8 | Word share encoding round-trips, for every share with a payload of at most 255 bytes | `Mnemonic.decode_encode` (with `Bits.unpack_pack`) | ✅ proven |
+| 9 | The word list has 2048 distinct words, none empty or containing whitespace; `lookup` maps each word back to its position, and no two words share their first 4 letters | `Wordlist.size_words`, `words_injective`, `words_wellFormed`, `lookup_getElem`, `prefix_unique` | ✅ proven |
 
 All names are in the `QedShare` namespace. Each one is in the
 [API docs](https://khaledsaeed18.github.io/qedshare/) with its exact statement, a plain-English
 doc comment and a link to its source. (`combine_split`, `interpolate_correct` and
 `perfect_secrecy_card` need Mathlib, so they live in [`proofs/`](proofs/), which the API docs do
-not cover.)
+not cover.) CI also checks that the word list is byte-for-byte the official BIP-39 English list
+(SHA-256 `2f5eed53…3b24dbda`).
 
-**Perfect secrecy, in one paragraph.** For a set `T` of at most `k − 1` share indices and two
-secrets `s`, `s'`, take `g(x) = Πₜ∈T (1 + x·t⁻¹)`: `g(0) = 1` and `g(t) = 0` on `T`. Mapping each
-byte's random polynomial `f` to `f + (s + s')·g` turns a split of `s` into a split of `s'` with
-the same shares on `T`, and doing it twice gives back the original (characteristic 2). So it is a
-bijection on the randomness, and every view of `k − 1` shares is produced equally often from `s`
-and from `s'`. The theorem quantifies over **all** randomness, so a `split` that forced a nonzero
-top coefficient would not satisfy it.
+How the headline theorems build on each other:
+
+```mermaid
+flowchart BT
+    mulspec["mul_eq_mulSpec<br/>fast multiply = textbook"] --> laws["field laws<br/>add/mul comm, assoc, distrib, inverse"]
+    laws --> field["GF256 is a Mathlib Field<br/>(proofs/)"]
+    field --> bridge["toPoly: our Horner eval =<br/>Mathlib polynomial eval"]
+    bridge --> interp["interpolate_correct<br/>Mathlib's Lagrange"]
+    interp --> cs["combine_split<br/>correctness"]
+    split["split_no_zero_index<br/>split_distinct_indices"] --> cs
+    laws --> van["eval_vanishing<br/>g(0) = 1, g(t) = 0 on T"]
+    van --> ps["perfect_secrecy<br/>bijection on randomness"]
+    ps --> psc["perfect_secrecy_card<br/>equal counts"]
+    fin["validRand_finite"] --> psc
+    up["Bits.unpack_pack"] --> mn["Mnemonic.decode_encode"]
+    wl["word list facts<br/>(decide)"] --> mn
+    hexrt["Hex.decode_encode"] --> enc["Encoding.decode_encode"]
+```
+
+<details>
+<summary><b>Perfect secrecy, in one paragraph</b></summary>
+
+For a set `T` of at most `k − 1` share indices and two secrets `s`, `s'`, take
+`g(x) = Πₜ∈T (1 + x·t⁻¹)`: `g(0) = 1` and `g(t) = 0` on `T`. Mapping each byte's random
+polynomial `f` to `f + (s + s')·g` turns a split of `s` into a split of `s'` with the same shares
+on `T`, and doing it twice gives back the original (characteristic 2). So it is a bijection on the
+randomness, and every view of `k − 1` shares is produced equally often from `s` and from `s'`.
+The theorem quantifies over **all** randomness, so a `split` that forced a nonzero top coefficient
+would not satisfy it.
+
+</details>
+
+**Not proven:** the CLI glue (argument parsing, files, stdin/stdout), which is covered by 290
+tests and an end-to-end run in CI; and timing side channels (the arithmetic is branch-free and
+table-free, but constant time is not proven).
 
 ## What you have to trust
 
@@ -79,11 +278,8 @@ top coefficient would not satisfy it.
 
 [`proofs/QedShareProofs/Axioms.lean`](proofs/QedShareProofs/Axioms.lean) prints the axioms of every
 headline theorem and **fails the build** on anything outside this list (`sorry`, `native_decide`,
-or a user `axiom`). CI runs it on every push.
-
-**Not proven:** the CLI glue (argument parsing, files, stdin/stdout; tested, including an
-end-to-end round trip in CI), and timing side channels (the arithmetic is branch-free and
-table-free, but constant time is not proven).
+or a user `axiom`). CI runs it on every push. The word-list checks over all 2048 words use `decide +kernel`, which
+the kernel checks itself and which adds no axiom.
 
 ## Threat model
 
@@ -97,6 +293,26 @@ table-free, but constant time is not proven).
 | Measures timing of `split` / `combine` | Branch-free, table-free GF(2⁸) `add`/`mul` on secret data (best effort, not proven) |
 | Reads shell history or the process list | The secret is never a command-line argument: stdin or a file only |
 
+What `combine` checks, in order, before it writes a single byte:
+
+```mermaid
+flowchart TD
+    in["each input line or file"] --> form{"starts with qs1-?"}
+    form -- yes --> hex["decode hex"]
+    form -- no --> wd["look up words<br/>(case, 4-letter prefixes)"]
+    hex --> crc{"share CRC-32 ok?"}
+    wd --> crc
+    crc -- no --> rej(["reject: exit 1"])
+    crc -- yes --> set{"same set id and k<br/>as the others?"}
+    set -- no --> rej
+    set -- yes --> cnt{"at least k shares, distinct x,<br/>no x = 0, equal lengths?"}
+    cnt -- no --> rej
+    cnt -- yes --> lag["Lagrange interpolation at x = 0"]
+    lag --> tag{"tag = CRC-32(secret)?"}
+    tag -- no --> rej
+    tag -- yes --> ok(["write the secret: exit 0"])
+```
+
 Only the secret bytes, the random coefficients and the share payloads are secret. Share indices,
 `k`, `n`, the set id and the checksums are public, so `inv` (applied only to share indices) does not
 need to be constant-time (it is anyway).
@@ -105,31 +321,12 @@ need to be constant-time (it is anyway).
 this needs verifiable secret sharing, e.g. Feldman, planned for v2); a compromised OS, RNG,
 compiler or machine; the secret staying in memory or swap after exit; physical side channels.
 
-## Usage
+## Share format
 
-```sh
-# Split a secret into 5 shares; any 3 rebuild it. Shares are printed one per line.
-qedshare split --threshold 3 --shares 5 < secret.txt > shares.txt
-
-# ...or write share-1.txt … share-5.txt (owner read/write only) into a directory.
-qedshare split -k 3 -n 5 --in secret.txt --out-dir shares/
-
-# Rebuild from any 3 shares (files, or one share per line on stdin).
-qedshare combine shares/share-1.txt shares/share-3.txt shares/share-5.txt > secret.txt
-```
-
-`combine` refuses too few shares, duplicates, shares from different splits and damaged shares,
-and checks a CRC-32 tag over the secret after rebuilding it. `qedshare --help` (or
-`qedshare split --help`) lists every option, with examples and exit codes (`0` success, `1` error,
-`2` bad usage).
-
-Secrets can be up to **1 MiB** (a 1 MiB split or combine takes well under a second). Shamir sharing
-is meant for keys and passwords; to protect a large file, encrypt it and split the key.
-
-### Share format
+### Hex (`qs1`)
 
 ```
-qs1-<setid>-<k>-<x>-<payload>-<checksum>      e.g. qs1-6385dd25-03-01-c94e2656…-1a2b3c4d
+qs1-<setid>-<k>-<x>-<payload>-<checksum>      e.g. qs1-94828cd0-02-01-07562a31…-1f66a5d7
 ```
 
 | Field | Meaning |
@@ -144,18 +341,51 @@ qs1-<setid>-<k>-<x>-<payload>-<checksum>      e.g. qs1-6385dd25-03-01-c94e2656�
 Every field is lowercase hex; decoding also accepts uppercase. `n` is not stored (combining does
 not need it).
 
-## Design
+### Words (version 1)
 
 ```
-Field  →  Poly  →  Shamir  →  Encoding  →  QedShareCli     root package `qedshare` (no Mathlib)
-(pure)    (pure)   (pure)     (pure)       (IO)
-                                                ↑
-                         proofs/  (package `qedshareProofs`, uses Mathlib)
+bytes = 0x01 ‖ setid(4) ‖ k(1) ‖ x(1) ‖ len(1) ‖ payload(len) ‖ crc32(4)
+words = bytes as 11-bit groups (most significant bit first, last group padded with zero bits),
+        each group written as words[group], separated by single spaces
+```
+
+| Field | Meaning |
+|-------|---------|
+| `0x01` | Word format version |
+| `setid`, `k`, `x`, `payload` | As in `qs1` |
+| `len` | Payload length in bytes (`≤ 255`, hence secrets `≤ 251` bytes); needed because two byte lengths can fill the same number of words |
+| `crc32` | CRC-32 over all bytes before it |
+
+Decoding accepts any whitespace, any case and 4-letter abbreviations, then checks, in order: every
+word is known, the version, the length, that the words are exactly the canonical encoding (right
+word count, zero padding bits), and the checksum.
+
+## Design
+
+```mermaid
+flowchart LR
+    subgraph CORE["QedShare/: pure core (no IO, no Mathlib)"]
+        direction TB
+        F["Field<br/>GF(2⁸) arithmetic"] --> P["Poly<br/>Horner, Lagrange"] --> S["Shamir<br/>split, combine, secrecy"] --> E["Encoding<br/>CRC-32, hex, words"]
+    end
+    subgraph SHELL["QedShareCli/: IO shell"]
+        direction TB
+        C["args, files,<br/>stdin/stdout, RNG"] --> X(["qedshare<br/>executable"])
+    end
+    subgraph SIDE["separate packages"]
+        direction TB
+        PR["proofs/ (Mathlib)<br/>combine_split,<br/>perfect_secrecy_card,<br/>axiom audit"]
+        D["docbuild/ (doc-gen4)<br/>API docs → GitHub Pages"]
+    end
+    CORE --> SHELL
+    OS[("OS: stdin, files,<br/>/dev/urandom")] <--> SHELL
+    CORE -. "imported by" .-> SIDE
+    T["Tests/<br/>lake test"] -.-> CORE
 ```
 
 - **Pure core, thin IO shell.** `QedShare/` has no `IO`. Randomness is an *argument* to `split`,
   so theorems can quantify over every possible random choice. Only `QedShareCli/` reads files,
-  stdin and the OS RNG.
+  stdin and the OS RNG. Layers import one way only: `Field → Poly → Shamir → Encoding → QedShareCli`.
 - **Spec next to implementation.** The constant-time multiply sits next to a readable textbook
   version (`mulSpec`), with a theorem that they agree on all 65,536 inputs.
 - **Fast paths proved equal to the spec (`@[csimp]`).** The definitions the proofs talk about are
@@ -169,23 +399,69 @@ Field  →  Poly  →  Shamir  →  Encoding  →  QedShareCli     root package 
   states theorems about the root package's definitions and never redefines them.
 - **`mul_assoc`.** A direct `bv_decide` (24 input bits) timed out. The proof splits `a` into its 8
   bits, uses linearity of multiplication over XOR, and proves the single-bit case with `bv_decide`.
+- **Word list facts by sorting.** "All 2048 words distinct" and "all 4-letter prefixes distinct"
+  are checked as "the list is strictly increasing" under a numeric code, which is linear instead
+  of quadratic, and then turned into the general statements by a short proof.
+
+<details>
+<summary><b>Repository layout</b></summary>
+
+```
+QedShare/            pure core (no IO, no Mathlib)
+  Field/             GF256 type, constant-time multiply, inverse, field laws
+  Poly/              polynomials as coefficient lists, Horner eval, Lagrange, vanishing polynomial
+  Shamir/            parameters, split, combine, perfect secrecy
+  Encoding/          CRC-32, secret tag, hex, qs1 format, word list, bit packing, word shares
+QedShareCli/         IO shell: argument parsing, files, stdin/stdout, OS randomness
+Tests/               known-answer, round-trip and negative tests (`lake test`)
+proofs/              separate package with Mathlib: combine_split, perfect_secrecy_card, axiom audit
+docbuild/            separate package that runs doc-gen4 for the API docs
+.github/workflows/   CI (build, tests, end-to-end, proofs) and API docs deployment
+```
+
+</details>
 
 ## Building
 
-```sh
-curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain none   # installs elan
-lake build --wfail                                 # library + CLI; warnings (incl. sorry) are errors
-lake exe qedshare --help
-lake test                                          # known-answer, round-trip and negative tests
-cd proofs && lake exe cache get && lake build --wfail   # Mathlib proofs + axiom audit (slow first time)
-cd docbuild && lake build QedShare:docs QedShareCli:docs # API docs → docbuild/.lake/build/doc
-```
+| Command | What it does |
+|---------|--------------|
+| `lake build --wfail` | Library and CLI; every warning (including `sorry`) is an error |
+| `lake exe qedshare --help` | Run the CLI |
+| `lake test` | 290 known-answer, round-trip and negative tests |
+| `cd proofs && lake exe cache get && lake build --wfail` | Mathlib proofs and the axiom audit (slow the first time) |
+| `cd docbuild && lake build QedShare:docs QedShareCli:docs` | API docs into `docbuild/.lake/build/doc` |
 
-The Lean version is pinned in `lean-toolchain` (the same in the root, `proofs/` and `docbuild/`).
-CI builds the root package with `--wfail`, runs the tests and an end-to-end split/combine round
-trip, and builds `proofs/` including the axiom audit. The API docs are rebuilt and published to
-GitHub Pages on every push that changes the code.
+The Lean version is pinned in [`lean-toolchain`](lean-toolchain) (the same in the root, `proofs/`
+and `docbuild/`). On every push, CI:
+
+1. builds the root package with `--wfail` and runs the tests;
+2. checks the word list against the official BIP-39 SHA-256;
+3. runs an end-to-end script: hex and word round trips, mixed forms, `convert` both ways, the
+   1 MiB limit, and rejection of too few, damaged, mistyped and binary input;
+4. builds `proofs/`, including the axiom audit;
+5. rebuilds the API docs and publishes them to GitHub Pages.
+
+## Prior work
+
+Shamir's scheme has already been formalized in Lean + Mathlib, as math about an abstract field
+(for example [wkshum/SecretSharingScheme](https://github.com/wkshum/SecretSharingScheme) and
+[vocdoni/masked-shamir-shares-lean](https://github.com/vocdoni/masked-shamir-shares-lean)).
+qedshare is not another formalization of the math. It is a **verified implementation you can
+actually run**: byte-level GF(2⁸) arithmetic with a constant-time multiply proven equal to the
+textbook one, concrete share formats, and a CLI. The theorems are about the exact code that the
+executable runs.
+
+## Contributing, security, changelog
+
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to build, the proof rules, and commit style.
+- [SECURITY.md](SECURITY.md): report vulnerabilities privately through GitHub's
+  **Report a vulnerability** button, not in a public issue.
+- [CHANGELOG.md](CHANGELOG.md): what changed in each release.
 
 ## License
 
 [Apache License 2.0](LICENSE), the same license as Lean core and Mathlib.
+
+The word list is the [BIP-39 English word list](https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt)
+by Marek Palatinus, Pavol Rusnak, Aaron Voisine and Sean Bowe, used under the MIT License; the
+full notice is in [`QedShare/Encoding/Wordlist.lean`](QedShare/Encoding/Wordlist.lean).

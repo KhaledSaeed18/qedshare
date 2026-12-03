@@ -6,6 +6,24 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Word shares.** `qedshare split --words` writes each share as words from the BIP-39 English
+  word list (11 bits per word), which are easier to write on paper and read aloud. Secrets up to
+  251 bytes. Word shares are **not** BIP-39 mnemonics and must not be used as a wallet seed.
+- `qedshare combine` detects each share's form, so hex and word shares can be mixed. Typed words
+  can use any case and spacing, and the first 4 letters of a word are enough. A typo is reported by
+  its position, never by echoing the word.
+- `qedshare convert --words | --hex` rewrites shares in the other form, losslessly. Every share is
+  fully checked, and the secret is never rebuilt.
+- Proven: `Mnemonic.decode_encode` (word shares round-trip), `Bits.unpack_pack` (11-bit packing
+  round-trips), and word-list facts (`size_words`, `words_injective`, `words_wellFormed`,
+  `lookup_getElem`, `prefix_unique`: no two words share their first 4 letters). All are in the
+  axiom audit.
+- CI checks that the word list matches the official BIP-39 English list (SHA-256). The end-to-end
+  test also covers word shares, mixed forms and `convert`.
+- README: diagrams (how it works, theorem map, `combine`'s checks, architecture), a quick start
+  with real output, and a word-share section with the format and the MIT notice of the word list.
+
 ## [0.3.0] - 2026-12-03
 
 ### Added
