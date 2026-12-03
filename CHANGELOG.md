@@ -6,6 +6,14 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+### Added
+- `recoverSecret_makeShares` (proofs/): the CLI round trip. Whatever `qedshare split` writes,
+  `qedshare combine` on any `k` or more distinct of those strings, in any order, with any labels,
+  returns exactly the secret. It covers the pure functions the executable runs
+  (`makeShares`, `recoverSecret`), including share text, word splitting and the qs3 checks.
+- `Cli.decodeShare_encodeRecord`: every share string `split` writes, hex or words, reads back to
+  its record. `Cli.makeShares_eq` describes what `makeShares` writes.
+
 ## [0.7.0] - 2026-12-03
 
 ### Added

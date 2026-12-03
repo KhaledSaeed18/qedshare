@@ -240,14 +240,16 @@ flowchart LR
 | 14 | `qs3` share tokens: decoding a correctly tagged secret with the tokens of its own token polynomial gives the secret back | `Token.decode_encode` | ✅ proven |
 | 15 | End to end, for `qs3`, over all randomness: with forgers holding the shares and tokens at `T` (at most `k − 1`) and handing in **any** shares with **any** tokens, next to **any** number of honest shares (at least one), `combine` accepts changed bytes for at most a `(D + 2) / 2¹²⁸` fraction of random choices. No case condition | `Shamir.combine_detects_forgery_tok` (with `Token.tokens_of_decode_forge`: the rebuilt tokens are `a·G(i) + D(i)`) | ✅ proven |
 | 16 | Perfect secrecy with tokens: any `k − 1` shares **with their tokens** are equally consistent with every possible secret | `Shamir.perfect_secrecy_tok` | ✅ proven |
+| 17 | CLI: every share string `split` writes (hex or words) reads back to the record it encodes, through the CLI's own text handling (whitespace trimming, word splitting, case, checksum) | `Cli.decodeShare_encodeRecord` | ✅ proven |
+| 18 | CLI round trip: whatever `qedshare split` writes, `qedshare combine` on any `k` or more distinct of those strings, in any order, with any labels, returns exactly the secret. This runs through the same pure functions the executable calls (`makeShares`, `recoverSecret`) | `Cli.recoverSecret_makeShares` (with `Cli.makeShares_eq`) | ✅ proven |
 
 All names are in the `QedShare` namespace. Each one is in the
 [API docs](https://khaledsaeed18.github.io/qedshare/) with its exact statement, a plain-English
 doc comment and a link to its source. (`combine_split`, `combine_detects_forgery`,
 `combine_consistent_split`, the interpolation theorems and `perfect_secrecy_card` need Mathlib, so
 they live in [`proofs/`](proofs/), which the API docs do not cover; so do the GF(2¹²⁸) field
-facts, `amd_detect`, `combine_detects_forgery_whp`, `combine_detects_forgery_tok` and
-`perfect_secrecy_tok`.) CI also checks that the word list is byte-for-byte the official BIP-39 English list
+facts, `amd_detect`, `combine_detects_forgery_whp`, `combine_detects_forgery_tok`,
+`perfect_secrecy_tok` and `recoverSecret_makeShares`.) CI also checks that the word list is byte-for-byte the official BIP-39 English list
 (SHA-256 `2f5eed53…3b24dbda`).
 
 How the headline theorems build on each other:
@@ -279,6 +281,10 @@ flowchart BT
     whp --> tok["combine_detects_forgery_tok<br/>qs3, end to end, every strategy"]
     van --> tok
     ps --> pst["perfect_secrecy_tok<br/>k − 1 shares with tokens"]
+    cs --> cli["recoverSecret_makeShares<br/>CLI: split output reads back"]
+    enc --> cli
+    mn --> cli
+    tokrt["Token.decode_encode"] --> cli
 ```
 
 <details>
@@ -307,8 +313,10 @@ shares this argument says nothing, and only the AMD tag (below) is left.
 
 </details>
 
-**Not proven:** the CLI glue (argument parsing, files, stdin/stdout, naming the odd share out),
-which is covered by 414 tests and an end-to-end run in CI; and timing side channels (the arithmetic is branch-free and
+**Not proven:** the IO part of the CLI (argument parsing, reading files and stdin, writing
+stdout, the OS random bytes, naming the odd share out), which is covered by 435 tests and an
+end-to-end run in CI; the pure steps between them, from secret and random bytes to share strings
+and back, are proven (rows 17 and 18); and timing side channels (the arithmetic is branch-free and
 table-free, but constant time is not proven).
 
 ## What you have to trust
