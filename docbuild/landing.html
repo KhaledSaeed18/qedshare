@@ -39,11 +39,12 @@
   <thead><tr><th>Module</th><th>What it contains</th></tr></thead>
   <tbody>
     <tr><td><a href="./QedShare/Field/GF256.html">QedShare.Field</a></td><td>GF(2⁸): the <code>GF256</code> type, constant-time multiply and inverse, field laws</td></tr>
+    <tr><td><a href="./QedShare/Field/Tower.html">QedShare.Field.Tower</a></td><td>GF(2¹²⁸) as four quadratic extensions of GF(2⁸), for the AMD tag</td></tr>
     <tr><td><a href="./QedShare/Poly/Basic.html">QedShare.Poly</a></td><td>Polynomials as coefficient lists, Horner evaluation, Lagrange interpolation</td></tr>
     <tr><td><a href="./QedShare/Shamir/Split.html">QedShare.Shamir.Split</a></td><td><code>split</code>: one random polynomial per secret byte, evaluated at <code>x = 1 … n</code></td></tr>
     <tr><td><a href="./QedShare/Shamir/Combine.html">QedShare.Shamir.Combine</a></td><td><code>combine</code>: checks, consistency of extra shares, interpolation at 0</td></tr>
     <tr><td><a href="./QedShare/Shamir/Secrecy.html">QedShare.Shamir.Secrecy</a></td><td>Perfect secrecy: <code>k − 1</code> shares reveal nothing</td></tr>
-    <tr><td><a href="./QedShare/Encoding/Format.html">QedShare.Encoding</a></td><td>CRC-32, hex, the <code>qs1</code> share format, word shares</td></tr>
+    <tr><td><a href="./QedShare/Encoding/Format.html">QedShare.Encoding</a></td><td>CRC-32, the AMD tag, hex, the <code>qs2</code> (and older <code>qs1</code>) share format, word shares</td></tr>
     <tr><td><a href="./QedShareCli/Pipeline.html">QedShareCli</a></td><td>The command-line tool: arguments, files, OS randomness</td></tr>
   </tbody>
 </table></div>
@@ -59,6 +60,9 @@
     <tr><td>Any <code>k − 1</code> shares are equally consistent with every secret (perfect secrecy)</td><td><a href="{{DOC:QedShare.Shamir.perfect_secrecy}}">perfect_secrecy</a>, <a href="{{SRC:proofs/QedShareProofs/SecrecyCard.lean:perfect_secrecy_card}}">perfect_secrecy_card</a> ¹</td></tr>
     <tr><td>Bad parameters, duplicates, too few shares and <code>x = 0</code> are rejected</td><td><a href="{{DOC:QedShare.Shamir.Params.mk?_isSome_iff}}">Params.mk?_isSome_iff</a>, <a href="{{DOC:QedShare.Shamir.combine_rejects_duplicates}}">combine_rejects_duplicates</a>, <a href="{{DOC:QedShare.Shamir.combine_rejects_too_few}}">combine_rejects_too_few</a>, <a href="{{DOC:QedShare.Shamir.combine_rejects_zero_index}}">combine_rejects_zero_index</a></td></tr>
     <tr><td>With <code>k</code> genuine shares present, any forged or changed share is refused</td><td><a href="{{SRC:proofs/QedShareProofs/Forgery.lean:combine_detects_forgery}}">combine_detects_forgery</a> ¹, <a href="{{SRC:proofs/QedShareProofs/CombineSplit.lean:combine_consistent_split}}">combine_consistent_split</a> ¹, <a href="{{DOC:QedShare.Shamir.combine_rejects_inconsistent}}">combine_rejects_inconsistent</a></td></tr>
+    <tr><td>GF(2¹²⁸), built as a tower over GF(2⁸), is a field with 2¹²⁸ elements</td><td><a href="{{SRC:proofs/QedShareProofs/Tower.lean:GF2_128.isField}}">GF2_128.isField</a> ¹</td></tr>
+    <tr><td>AMD tag: a tagged secret decodes back; a change <code>a·E + Δ</code> (<code>a ≠ 0</code>, not the identity) passes for at most <code>D + 2</code> of the 2¹²⁸ keys</td><td><a href="{{DOC:QedShare.Amd.decode_encode}}">Amd.decode_encode</a>, <a href="{{SRC:proofs/QedShareProofs/AmdDetect.lean:amd_detect}}">amd_detect</a> ¹</td></tr>
+    <tr><td>End to end (<code>qs2</code>): forgers holding at most <code>k − 1</code> shares get a changed result accepted with probability at most <code>(D + 2) / 2¹²⁸</code>, if only one honest share is given or they only use their own indices (not in every case: see the README)</td><td><a href="{{SRC:proofs/QedShareProofs/AmdEndToEnd.lean:combine_detects_forgery_whp}}">combine_detects_forgery_whp</a> ¹</td></tr>
     <tr><td>Hex shares round-trip</td><td><a href="{{DOC:QedShare.Encoding.decode_encode}}">Encoding.decode_encode</a>, <a href="{{DOC:QedShare.Encoding.stripTag_withTag}}">stripTag_withTag</a></td></tr>
     <tr><td>Word shares round-trip</td><td><a href="{{DOC:QedShare.Mnemonic.decode_encode}}">Mnemonic.decode_encode</a>, <a href="{{DOC:QedShare.Bits.unpack_pack}}">Bits.unpack_pack</a></td></tr>
     <tr><td>The word list: 2048 distinct words, 4 letters identify a word</td><td><a href="{{DOC:QedShare.Wordlist.words_injective}}">words_injective</a>, <a href="{{DOC:QedShare.Wordlist.prefix_unique}}">prefix_unique</a></td></tr>
