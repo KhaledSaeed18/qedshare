@@ -50,7 +50,22 @@ def cases : List TestCase :=
     ⟨"bad hex rejected", failsWith "qs1-deadbeeg-03-07-0041ff-00000000" .badField⟩,
     ⟨"secret tag round trip", stripTag (withTag [1, 2, 3]) == some [1, 2, 3]⟩,
     ⟨"secret tag detects a changed byte", stripTag ((withTag [1, 2, 3]).set 0 9) == none⟩,
-    ⟨"secret tag on empty secret", stripTag (withTag []) == some []⟩ ] ++
+    ⟨"secret tag on empty secret", stripTag (withTag []) == some []⟩,
+    ⟨"wordlist: first, last and a middle word",
+      Wordlist.words[0]! == "abandon" && Wordlist.words[2047]! == "zoo" &&
+        Wordlist.words[1024]! == "length"⟩,
+    ⟨"wordlist: every word looks up to its own position",
+      (List.range 2048).all fun i => Wordlist.lookup Wordlist.words[i]! == some i⟩,
+    ⟨"wordlist: every word's 4-letter prefix (or the word, if shorter) finds it",
+      (List.range 2048).all fun i =>
+        let w := Wordlist.words[i]!
+        Wordlist.lookup (String.ofList (w.toList.take 4)) == some i⟩,
+    ⟨"wordlist: upper case and longer prefixes are accepted",
+      Wordlist.lookup "ABANDON" == some 0 && Wordlist.lookup "Aband" == some 0 &&
+        Wordlist.lookup "zoo" == some 2047⟩,
+    ⟨"wordlist: non-words and short prefixes are rejected",
+      Wordlist.lookup "abandonx" == none && Wordlist.lookup "qqqq" == none &&
+        Wordlist.lookup "aba" == none && Wordlist.lookup "" == none⟩ ] ++
   ((List.range 30).map fun i =>
     let (bytes, _) := randBytes (i.toUInt32 * 31 + 5) (i + 1)
     let r : ShareRecord := ⟨i.toUInt32 * 0x9E3779B9, (i % 254 + 2).toUInt8,
