@@ -78,13 +78,19 @@ jobs:
           $Q convert --words < hex.txt | cmp - words.txt
           # A mistyped word is rejected.
           if (sed -n 1p words.txt | awk '{$2="zzzz"; print}'; sed -n '2p;3p' words.txt) | $Q combine > /dev/null; then exit 1; fi
-          # A forged share (README "Threat model"; scripts/forge-share.py): with exactly k shares it
-          # changes the secret undetected (the documented limit), with k + 1 it is refused, with
-          # k + 2 it is named, and the genuine shares alone still give back the secret.
+          # Forged shares (README "Forged shares"; scripts/forge-share.py). With exactly k shares
+          # the AMD tag refuses a changed secret and a changed index; with k + 1 the consistency
+          # check refuses, with k + 2 the forged share is named, and the genuine shares alone
+          # still give back the secret. No error message may contain the secret.
           printf 'send 100 to bob' > fs.txt
           $Q split -k 2 -n 4 --in fs.txt --out-dir fsh
+          grep -q '^qs2-' fsh/share-1.txt
           python3 -I scripts/forge-share.py 2 5 08 < fsh/share-1.txt > forged.txt
-          test "$(cat forged.txt fsh/share-2.txt | $Q combine)" = "send 900 to bob"
+          if cat forged.txt fsh/share-2.txt | $Q combine > out.txt 2> err.txt; then exit 1; fi
+          grep -q "integrity check failed" err.txt
+          python3 -I scripts/forge-share.py --relabel 7 < fsh/share-1.txt > relabelled.txt
+          if cat relabelled.txt fsh/share-2.txt | $Q combine > out.txt 2> err.txt; then exit 1; fi
+          grep -q "integrity check failed" err.txt
           if cat forged.txt fsh/share-2.txt fsh/share-3.txt | $Q combine 2> err.txt; then exit 1; fi
           grep -q "wrong or forged" err.txt
           if $Q combine fsh/share-2.txt forged.txt fsh/share-3.txt fsh/share-4.txt 2> err.txt; then exit 1; fi
