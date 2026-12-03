@@ -38,10 +38,10 @@ USAGE:
 
 FORGED SHARES: give combine k + 1 or more shares. Every given share is then checked
 against the others, so a forged one is refused whenever k of them are genuine, and
-with k + 2 or more the share that does not fit is named. With exactly k shares, the
-32-byte tag in every qs2 share catches most forgeries but not all: shareholders who
-hold k - 1 shares can beat it when two or more honest shares are present. Old qs1
-shares are still read, but with exactly k of them a forgery is not detected.
+with k + 2 or more the share that does not fit is named. With exactly k shares, qs3
+shares are protected by a 32-byte tag on the secret and a 16-byte token in every
+share (see the README for what is proven). Older qs2 and qs1 shares are still read,
+with weaker protection with exactly k shares.
 
 WORD SHARES use the BIP-39 English word list, but they are NOT a BIP-39 wallet
 mnemonic. When typing them in, case does not matter and the first 4 letters of a
@@ -55,7 +55,7 @@ EXAMPLES:
   qedshare convert --hex shares/share-2.txt
 
 LIMITS: 2 ≤ k ≤ n ≤ 255; secrets up to 1 MiB (for larger files, encrypt them and split the key);
-        word shares up to 223-byte secrets.
+        word shares up to 223 - 16k bytes (threshold k at most 13).
 EXIT CODES: 0 success · 1 error (unreadable input, rejected shares) · 2 bad usage.
 
 Status: early development, not audited. Do not use for real secrets yet.

@@ -11,12 +11,14 @@ Includes the forgery from [README: Forged shares](https://github.com/KhaledSaeed
 their own share so that `combine` returns a chosen different secret. On old `qs1` shares, with
 exactly `k` shares it passes every CRC check (the documented limit of `qs1`); on `qs2` shares the
 AMD tag refuses it, and so it does for a share whose index was changed. With `k + 1` shares it is
-refused in both formats, and with `k + 2` the forged share is named.
+refused in both formats, and with `k + 2` the forged share is named. The cancel attack (forgers
+with `k − 1` shares and a crafted index next to two honest shares) still beats `qs2` (the gap
+documented in the README) and is refused by the share tokens of `qs3`.
 -/
 
 namespace QedShare.Tests.Cli
 
-open QedShare QedShare.Cli
+open QedShare QedShare.Cli QedShare.Shamir
 
 /-- `true` if `e` succeeded with exactly `v`. -/
 def okEq {ε α : Type} [BEq α] (e : Except ε α) (v : α) : Bool :=
@@ -50,9 +52,9 @@ def errContains {α : Type} (e : Except String α) (part : String) : Bool :=
 def damage (s : String) (i : Nat) : String :=
   String.ofList (s.toList.set i (if s.toList[i]? == some '0' then '1' else '0'))
 
-/-- Split with deterministic "randomness" into the given form (and format, `qs2` by default). -/
+/-- Split with deterministic "randomness" into the given form (and format, `qs3` by default). -/
 def sharesOf (form : ShareForm) (k n : Nat) (secret : List UInt8) (seed : UInt32)
-    (fmt : Encoding.Fmt := .v2) : List String :=
+    (fmt : Encoding.Fmt := .v3) : List String :=
   let (random, s') := randBytes seed (randomBytesNeeded k secret.length fmt)
   let (setId, _) := randBytes s' 4
   match makeShares k n secret random setId form fmt with
@@ -73,8 +75,8 @@ def sharesB : List String :=
 share at index `x₂` to return `secret ⊕ ds`. Reconstruction is linear (changing share `x₁` by
 `δ` changes the result by `λ·δ`, `λ = x₂ / (x₁ + x₂)`) and CRC-32 is affine, so they can fix up
 the secret tag too, then re-encode the share with a correct checksum. They never see the
-secret. On a `qs2` share the AMD tag cannot be fixed up this way (the forger does not know the
-key), so only the secret bytes are changed. -/
+secret. On a `qs2` or `qs3` share the AMD tag cannot be fixed up this way (the forger does not
+know the key), so only the secret bytes are changed; a `qs3` token is left as it is. -/
 def forge (s : String) (x2 : GF256) (ds : List UInt8) : String :=
   match Encoding.decode s with
   | .error _ => s
@@ -83,7 +85,7 @@ def forge (s : String) (x2 : GF256) (ds : List UInt8) : String :=
       | .v1 =>
         let len := r.share.ys.length - 4
         (ds ++ Crc32.toBytes (Crc32.crc32 ds ^^^ Crc32.crc32 (List.replicate len 0))).map GF256.mk
-      | .v2 => (ds ++ List.replicate 32 0).map GF256.mk
+      | .v2 | .v3 => (ds ++ List.replicate (r.share.ys.length - ds.length) 0).map GF256.mk
     let x1 := r.share.x
     let w := GF256.inv (x2 * GF256.inv (x1 + x2))
     encodeRecord .hex
@@ -97,8 +99,11 @@ def relabel (s : String) (x : GF256) : String :=
   | .error _ => s
   | .ok r => encodeRecord .hex { r with share := { r.share with x := x } }
 
-/-- A 2-of-4 split of "send 100 to bob" (`qs2`). -/
+/-- A 2-of-4 split of "send 100 to bob" (`qs3`). -/
 def sharesC : List String := sharesOf .hex 2 4 "send 100 to bob".toUTF8.toList 33
+
+/-- The same secret split into `qs2` shares. -/
+def sharesC2 : List String := sharesOf .hex 2 4 "send 100 to bob".toUTF8.toList 33 .v2
 
 /-- The same secret split into old `qs1` shares. -/
 def sharesC1 : List String := sharesOf .hex 2 4 "send 100 to bob".toUTF8.toList 33 .v1
@@ -111,6 +116,68 @@ def forgedC : String := forge sharesC[0]! ⟨2⟩ d900
 
 /-- The same forgery on the `qs1` shares. -/
 def forgedC1 : String := forge sharesC1[0]! ⟨2⟩ d900
+
+/-- The same forgery on the `qs2` shares. -/
+def forgedC2 : String := forge sharesC2[0]! ⟨2⟩ d900
+
+/-- The cancel attack (README, "Forged shares"; `scripts/cancel-attack.py`). The forgers hold the
+`k − 1` hex shares `mine` of a split and a split `own` of their own secret (same length and
+threshold). For the honest indices `honest` (two or more), they pick an index `z` where the
+honest shares' dependence on the dealer's bytes cancels, and a payload so that combining the
+honest shares with theirs rebuilds `own`'s bytes `E*`. A `qs3` forged share gets the token of
+`own`'s token polynomial at `z`; the honest tokens do not fit it. -/
+def cancelAttack (mine own : List String) (honest : List GF256) : String := Id.run do
+  let decodeAll := fun (l : List String) =>
+    l.filterMap fun s => match Encoding.decode s with | .ok r => some r | .error _ => none
+  let mine := decodeAll mine
+  let own := decodeAll own
+  let some r0 := mine.head? | return ""
+  let k := r0.k.toNat
+  let n := r0.share.ys.length
+  let C := mine.map (·.share.x)
+  let target := interpolateShares (own.map (·.share))
+  -- `basis0 h`: the Lagrange basis of node 0 among `0 :: C`, at `h`.
+  let basis0 := fun (h : GF256) =>
+    (interpolateSharesAt h (⟨0, [1]⟩ :: C.map fun c => ⟨c, [0]⟩)).headD 0
+  let weightOf := fun (Z : List GF256) (z : GF256) =>
+    (interpolateShares (Z.map fun x => ⟨x, [if x == z then 1 else 0]⟩)).headD 0
+  let candidates := (List.range 255).map fun i => (⟨(i + 1).toUInt8⟩ : GF256)
+  let some z := candidates.find? fun z =>
+      !(honest.contains z || C.contains z) &&
+      (honest.foldl (fun a h => a + weightOf (honest ++ [z]) h * basis0 h) 0) == 0
+    | return ""
+  let Z := honest ++ [z]
+  let zeros : Shamir.Share := ⟨0, List.replicate n 0⟩
+  let known := interpolateShares (Z.map fun x =>
+    if x == z then ⟨z, List.replicate n 0⟩
+    else ⟨x, interpolateSharesAt x (zeros :: mine.map (·.share))⟩)
+  let wz := weightOf Z z
+  let y := List.zipWith (fun e c => (e + c) * GF256.inv wz) target known
+  let token := match r0.fmt with
+    | .v3 =>
+      let L := n - 32 - 16 * k
+      ByteCoords.toBytes (Token.tokenAt (Token.coeffsOf k ((target.drop L).take (16 * k))) z)
+    | _ => []
+  return encodeRecord .hex { r0 with share := ⟨z, y⟩, token := token }
+
+/-- A 3-of-5 split of "the real secret!" and the forgers' own 3-of-3 split of "attacker chosen!",
+in format `fmt`. -/
+def gapShares (fmt : Encoding.Fmt) : List String × List String :=
+  (sharesOf .hex 3 5 "the real secret!".toUTF8.toList 51 fmt,
+   sharesOf .hex 3 3 "attacker chosen!".toUTF8.toList 52 fmt)
+
+/-- The cancel attack on `gapShares fmt`: forgers hold shares 1 and 2, honest shares 3 and 4. -/
+def cancelOn (fmt : Encoding.Fmt) : String :=
+  let (target, own) := gapShares fmt
+  cancelAttack (target.take 2) own [⟨3⟩, ⟨4⟩]
+
+/-- Change one hex digit of the token field of a `qs3` hex share. -/
+def damageToken (s : String) : String :=
+  match s.splitOn "-" with
+  | [a, b, c, d, e, tok, f] =>
+    let tok' := String.ofList (tok.toList.set 3 (if tok.toList[3]? == some '0' then '1' else '0'))
+    "-".intercalate [a, b, c, d, e, tok', f]
+  | _ => s
 
 /-- All CLI tests. -/
 def cases : List TestCase :=
@@ -156,13 +223,28 @@ def cases : List TestCase :=
     ⟨"words: 2-of-3 round trip",
       let ws := sharesOf .words 2 3 "abc".toUTF8.toList 11
       okEq (recoverSecret [("a", ws[0]!), ("b", ws[2]!)]) "abc".toUTF8.toList⟩,
-    ⟨"words: 3-of-5 round trip of a 223-byte secret (the limit)",
-      let secret := (randBytes 31 223).1
+    ⟨"words: 3-of-5 round trip of a 175-byte secret (the limit for k = 3)",
+      let secret := (randBytes 31 175).1
       let ws := sharesOf .words 3 5 secret 12
       okEq (recoverSecret [("a", ws[4]!), ("b", ws[0]!), ("c", ws[2]!)]) secret⟩,
-    ⟨"words: a 224-byte secret is refused",
-      errContains (makeShares 2 3 (List.replicate 224 1) (randBytes 1 600).1 [0, 0, 0, 0] .words)
-        "at most 223 bytes"⟩,
+    ⟨"words: limits are 223 - 16k bytes",
+      maxWordsSecretBytes 2 == 191 && maxWordsSecretBytes 3 == 175 &&
+        maxWordsSecretBytes 13 == 15 && maxWordsSecretBytes 14 == 0 &&
+        maxWordsSecretBytes 3 .v2 == 223⟩,
+    ⟨"words: a 176-byte secret is refused for k = 3",
+      errContains (makeShares 3 3 (List.replicate 176 1) (randBytes 1 1000).1 [0, 0, 0, 0] .words)
+        "at most 175 bytes"⟩,
+    ⟨"words: threshold 13 round trip of a 15-byte secret",
+      let secret := (randBytes 35 15).1
+      let ws := sharesOf .words 13 13 secret 18
+      okEq (recoverSecret (ws.map ("w", ·))) secret⟩,
+    ⟨"words: threshold 14 has no word shares",
+      errContains (makeShares 14 14 [1] (randBytes 1 2000).1 [0, 0, 0, 0] .words)
+        "not available for threshold 14"⟩,
+    ⟨"words: old qs2 shares still hold 223 bytes",
+      let secret := (randBytes 31 223).1
+      let ws := sharesOf .words 3 5 secret 12 .v2
+      okEq (recoverSecret [("a", ws[4]!), ("b", ws[0]!), ("c", ws[2]!)]) secret⟩,
     ⟨"words: old qs1 shares still hold 251 bytes",
       let secret := (randBytes 32 251).1
       let ws := sharesOf .words 2 3 secret 12 .v1
@@ -192,7 +274,7 @@ def cases : List TestCase :=
       | .ok _ => false
       | .error msg => (msg.splitOn "word 3").length > 1 && (msg.splitOn "secretword").length == 1⟩,
     ⟨"detect: hex vs words",
-      looksHex "qs1-00-11" && looksHex "qs2-00-11" && !looksHex "acid device wagon" &&
+      looksHex "qs1-00-11" && looksHex "qs2-00-11" && looksHex "qs3-00-11" && !looksHex "acid device wagon" &&
         !looksHex "abandon"⟩,
     ⟨"pipeline: whitespace around shares is fine",
       okEq (recoverSecret [("a", "  " ++ sharesA[0]! ++ "\n"), ("b", sharesA[1]!)])
@@ -204,15 +286,46 @@ def cases : List TestCase :=
         "wrong or forged"⟩,
     ⟨"qs1: genuine shares round trip",
       okEq (recoverSecret [("c", sharesC1[2]!), ("a", sharesC1[0]!)]) "send 100 to bob".toUTF8.toList⟩,
-    ⟨"qs2: split writes qs2", sharesC.all (·.startsWith "qs2-")⟩,
-    ⟨"qs2: forgery with exactly k shares is refused (AMD tag)",
+    ⟨"qs3: split writes qs3", sharesC.all (·.startsWith "qs3-")⟩,
+    ⟨"qs3: genuine shares round trip",
+      okEq (recoverSecret [("d", sharesC[3]!), ("b", sharesC[1]!)]) "send 100 to bob".toUTF8.toList⟩,
+    ⟨"qs3: forgery with exactly k shares is refused",
       errContains (recoverSecret [("f", forgedC), ("b", sharesC[1]!)]) "forged"⟩,
-    ⟨"qs2: forgery with exactly k shares, in either order, is refused",
+    ⟨"qs3: forgery with exactly k shares, in either order, is refused",
       errContains (recoverSecret [("b", sharesC[1]!), ("f", forgedC)]) "integrity check failed"⟩,
-    ⟨"qs2: a share with a changed index is refused with exactly k shares",
+    ⟨"qs3: a share with a changed index is refused with exactly k shares",
       ([5, 9, 77, 255] : List UInt8).all fun x =>
         errContains (recoverSecret [("r", relabel sharesC[0]! ⟨x⟩), ("b", sharesC[1]!)])
           "integrity check failed"⟩,
+    ⟨"qs3: a changed token is refused (checksum fixed up)",
+      let bad := match Encoding.decode sharesC[0]! with
+        | .ok r => encodeRecord .hex { r with token := r.token.set 0 (r.token[0]! + 1) }
+        | .error _ => ""
+      errContains (recoverSecret [("t", bad), ("b", sharesC[1]!)]) "integrity check failed"⟩,
+    ⟨"qs3: a changed token digit fails the checksum",
+      errContains (recoverSecret [("t", damageToken sharesC[0]!), ("b", sharesC[1]!)]) "checksum"⟩,
+    ⟨"qs2: the cancel attack still works (the gap closed by qs3)",
+      let (target, _) := gapShares .v2
+      okEq (recoverSecret [("h3", target[2]!), ("h4", target[3]!), ("c", cancelOn .v2)])
+        "attacker chosen!".toUTF8.toList⟩,
+    ⟨"qs3: the cancel attack is refused",
+      let (target, _) := gapShares .v3
+      errContains (recoverSecret [("h3", target[2]!), ("h4", target[3]!), ("c", cancelOn .v3)])
+        "integrity check failed"⟩,
+    ⟨"qs3: the cancel attack is refused in any order",
+      let (target, _) := gapShares .v3
+      errContains (recoverSecret [("c", cancelOn .v3), ("h4", target[3]!), ("h3", target[2]!)])
+        "integrity check failed"⟩,
+    ⟨"qs3: the cancel attack's share is not a qs3 share of the target",
+      (cancelOn .v3).startsWith "qs3-" && (cancelOn .v3).length == (gapShares .v3).1[0]!.length⟩,
+    ⟨"qs2: forgery with exactly k shares is refused (AMD tag)",
+      errContains (recoverSecret [("f", forgedC2), ("b", sharesC2[1]!)]) "integrity check failed"⟩,
+    ⟨"qs2: a share with a changed index is refused with exactly k shares",
+      ([5, 9, 77, 255] : List UInt8).all fun x =>
+        errContains (recoverSecret [("r", relabel sharesC2[0]! ⟨x⟩), ("b", sharesC2[1]!)])
+          "integrity check failed"⟩,
+    ⟨"qs2: genuine shares round trip",
+      okEq (recoverSecret [("c", sharesC2[2]!), ("a", sharesC2[0]!)]) "send 100 to bob".toUTF8.toList⟩,
     ⟨"qs1: a share with a changed index is refused too (CRC tag, by chance 2^-32)",
       errContains (recoverSecret [("r", relabel sharesC1[0]! ⟨5⟩), ("b", sharesC1[1]!)])
         "integrity check failed"⟩,
@@ -220,7 +333,12 @@ def cases : List TestCase :=
       let asQs2 := match Encoding.decode sharesC1[1]! with
         | .ok r => encodeRecord .hex { r with fmt := .v2 }
         | .error _ => ""
-      errContains (recoverSecret [("a", sharesC1[0]!), ("b", asQs2)]) "mix the qs1 and qs2"⟩,
+      errContains (recoverSecret [("a", sharesC1[0]!), ("b", asQs2)]) "mix formats"⟩,
+    ⟨"qs2 and qs3 shares cannot be mixed (same set id, relabelled format)",
+      let asQs3 := match Encoding.decode sharesC2[1]! with
+        | .ok r => encodeRecord .hex { r with fmt := .v3, token := List.replicate 16 0 }
+        | .error _ => ""
+      errContains (recoverSecret [("a", sharesC2[0]!), ("b", asQs3)]) "mix formats"⟩,
     ⟨"forgery with k + 1 shares is refused",
       errContains (recoverSecret [("f", forgedC), ("b", sharesC[1]!), ("c", sharesC[2]!)])
         "wrong or forged"⟩,

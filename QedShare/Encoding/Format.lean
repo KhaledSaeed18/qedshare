@@ -3,27 +3,30 @@ import QedShare.Encoding.Crc32
 import QedShare.Encoding.Hex
 
 /-!
-# Share text formats `qs1` and `qs2`
+# Share text formats `qs1`, `qs2` and `qs3`
 
 ```
 qs1-<setid>-<k>-<x>-<payload>-<checksum>
 qs2-<setid>-<k>-<x>-<payload>-<checksum>
+qs3-<setid>-<k>-<x>-<payload>-<token>-<checksum>
 ```
 
 All fields are lowercase hex ([README: Share format](https://github.com/KhaledSaeed18/qedshare#share-format)):
 
 | Field      | Bytes      | Meaning                                                |
 |------------|------------|--------------------------------------------------------|
-| `qs1`/`qs2` | —         | Format tag and version                                 |
+| `qs1`/`qs2`/`qs3` | —   | Format tag and version                                 |
 | `setid`    | 4          | Random, the same for every share of one split          |
 | `k`        | 1          | Threshold                                              |
 | `x`        | 1          | Share index (never 0 for shares made by `split`)       |
 | `payload`  | any        | One byte per byte of `secret ‖ tag`                    |
-| `checksum` | 4          | CRC-32 of `setid ‖ k ‖ x ‖ payload` (accidents only); for `qs2`, of `2 ‖ setid ‖ k ‖ x ‖ payload` |
+| `token`    | 16 (`qs3`) | The share's token `G(x)` (`Token.lean`); not interpolated |
+| `checksum` | 4          | CRC-32 of `setid ‖ k ‖ x ‖ payload` (accidents only); for `qs2`, of `2 ‖ setid ‖ k ‖ x ‖ payload`; for `qs3`, of `3 ‖ setid ‖ k ‖ x ‖ payload ‖ token` |
 
-The two versions differ only in the secret tag inside the payload: `qs1` carries a 4-byte CRC-32
-of the secret (`Tag.lean`), `qs2` a 32-byte AMD tag (`Amd.lean`), which also catches a forged
-share when exactly `k` shares are combined. `split` writes `qs2`; `combine` reads both.
+The versions differ in what protects the secret: `qs1` carries a 4-byte CRC-32 of the secret
+(`Tag.lean`), `qs2` a 32-byte AMD tag (`Amd.lean`), and `qs3` the AMD tag over the secret and a
+token polynomial, plus a token per share (`Token.lean`), which catches a forged share with exactly
+`k` shares in every case. `split` writes `qs3`; `combine` reads all three.
 
 `decode_encode` proves that decoding an encoded share gives back exactly the same record.
 -/
@@ -33,13 +36,21 @@ namespace Encoding
 
 open Shamir
 
-/-- The share format version: `v1` (`qs1`, CRC-32 secret tag) or `v2` (`qs2`, AMD tag). -/
+/-- The share format version: `v1` (`qs1`, CRC-32 secret tag), `v2` (`qs2`, AMD tag) or `v3`
+(`qs3`, AMD tag and share tokens). -/
 inductive Fmt where
   /-- `qs1`: the secret tag is CRC-32. -/
   | v1
   /-- `qs2`: the secret tag is the AMD tag over GF(2¹²⁸). -/
   | v2
+  /-- `qs3`: the AMD tag over the secret and the token polynomial, and a token per share. -/
+  | v3
   deriving DecidableEq, Repr, Inhabited
+
+/-- Token bytes in a share: 16 for `qs3`, none before. -/
+def tokenLen : Fmt → Nat
+  | .v3 => 16
+  | _ => 0
 
 /-- A share together with the metadata written next to it. -/
 structure ShareRecord where
@@ -51,13 +62,15 @@ structure ShareRecord where
   share : Share
   /-- The format version. -/
   fmt : Fmt
+  /-- The share's token (`tokenLen fmt` bytes: 16 for `qs3`, empty before). -/
+  token : List GF256
   deriving DecidableEq, Repr, Inhabited
 
 /-- Why a share string could not be decoded. -/
 inductive DecodeError where
-  /-- Not six `-`-separated fields. -/
+  /-- Not six `-`-separated fields (seven for `qs3`). -/
   | badLayout
-  /-- The first field is neither `qs1` nor `qs2`. -/
+  /-- The first field is not `qs1`, `qs2` or `qs3`. -/
   | unknownTag
   /-- A field is not valid hex, or has the wrong length. -/
   | badField
@@ -65,14 +78,16 @@ inductive DecodeError where
   | badChecksum
   deriving DecidableEq, Repr
 
-/-- The format tag: `qs1` or `qs2`. -/
+/-- The format tag: `qs1`, `qs2` or `qs3`. -/
 def tag : Fmt → List Char
   | .v1 => ['q', 's', '1']
   | .v2 => ['q', 's', '2']
+  | .v3 => ['q', 's', '3']
 
 /-- Read the format tag. -/
 def fmtOfTag (t : List Char) : Option Fmt :=
-  if t = tag .v1 then some .v1 else if t = tag .v2 then some .v2 else none
+  if t = tag .v1 then some .v1 else if t = tag .v2 then some .v2
+  else if t = tag .v3 then some .v3 else none
 
 /-- Reading a written tag gives its format. -/
 theorem fmtOfTag_tag (f : Fmt) : fmtOfTag (tag f) = some f := by
@@ -163,23 +178,41 @@ def fromBytes4 : List UInt8 → Option UInt32
     some ((a.toUInt32 <<< 24) ||| (b.toUInt32 <<< 16) ||| (c.toUInt32 <<< 8) ||| d.toUInt32)
   | _ => none
 
-/-- The bytes covered by the checksum: `setid ‖ k ‖ x ‖ payload`, preceded by the version byte
-`2` for `qs2` (so a mistyped `qs1`/`qs2` tag fails the checksum). -/
+/-- The bytes covered by the checksum: `setid ‖ k ‖ x ‖ payload ‖ token`, preceded by the version
+byte `2` for `qs2` and `3` for `qs3` (so a mistyped tag fails the checksum). -/
 def checkedBytes (r : ShareRecord) : List UInt8 :=
-  (match r.fmt with | .v1 => [] | .v2 => [2]) ++
-    (Crc32.toBytes r.setId ++ [r.k, r.share.x.val] ++ r.share.ys.map (·.val))
+  (match r.fmt with | .v1 => [] | .v2 => [2] | .v3 => [3]) ++
+    (Crc32.toBytes r.setId ++ [r.k, r.share.x.val] ++ r.share.ys.map (·.val) ++
+      r.token.map (·.val))
 
 /-- The checksum of a record. -/
 def checksum (r : ShareRecord) : UInt32 := Crc32.crc32 (checkedBytes r)
+
+/-- The token field with its leading `-` (only in `qs3`). -/
+def tokenField (r : ShareRecord) : List Char :=
+  match r.fmt with
+  | .v3 => '-' :: Hex.encode (r.token.map (·.val))
+  | _ => []
 
 /-- Encode a record as characters. -/
 def encodeChars (r : ShareRecord) : List Char :=
   tag r.fmt ++ '-' :: Hex.encode (Crc32.toBytes r.setId) ++ '-' :: Hex.encode [r.k] ++
     '-' :: Hex.encode [r.share.x.val] ++ '-' :: Hex.encode (r.share.ys.map (·.val)) ++
-    '-' :: Hex.encode (Crc32.toBytes (checksum r))
+    tokenField r ++ '-' :: Hex.encode (Crc32.toBytes (checksum r))
 
-/-- Encode a record as a share string `qs1-…` or `qs2-…`. -/
+/-- Encode a record as a share string `qs1-…`, `qs2-…` or `qs3-…`. -/
 def encode (r : ShareRecord) : String := String.ofList (encodeChars r)
+
+/-- Decode the fields after the tag (`tk` is the token field, empty before `qs3`). -/
+def decodeFields (f : Fmt) (sid kk xx pl tk cc : List Char) : Except DecodeError ShareRecord :=
+  match Hex.decode sid >>= fromBytes4, Hex.decode kk, Hex.decode xx, Hex.decode pl,
+      Hex.decode tk, Hex.decode cc >>= fromBytes4 with
+  | some setId, some [k], some [x], some payload, some token, some crc =>
+    if token.length ≠ tokenLen f then .error .badField
+    else
+      let r : ShareRecord := ⟨setId, k, ⟨⟨x⟩, payload.map GF256.mk⟩, f, token.map GF256.mk⟩
+      if checksum r = crc then .ok r else .error .badChecksum
+  | _, _, _, _, _, _ => .error .badField
 
 /-- Decode characters into a record, checking layout, tag, field lengths and checksum. -/
 def decodeChars (cs : List Char) : Except DecodeError ShareRecord :=
@@ -187,13 +220,13 @@ def decodeChars (cs : List Char) : Except DecodeError ShareRecord :=
   | [t, sid, kk, xx, pl, cc] =>
     match fmtOfTag t with
     | none => .error .unknownTag
-    | some f =>
-    match Hex.decode sid >>= fromBytes4, Hex.decode kk, Hex.decode xx, Hex.decode pl,
-        Hex.decode cc >>= fromBytes4 with
-    | some setId, some [k], some [x], some payload, some crc =>
-      let r : ShareRecord := ⟨setId, k, ⟨⟨x⟩, payload.map GF256.mk⟩, f⟩
-      if checksum r = crc then .ok r else .error .badChecksum
-    | _, _, _, _, _ => .error .badField
+    | some .v3 => .error .badLayout
+    | some f => decodeFields f sid kk xx pl [] cc
+  | [t, sid, kk, xx, pl, tk, cc] =>
+    match fmtOfTag t with
+    | none => .error .unknownTag
+    | some .v3 => decodeFields .v3 sid kk xx pl tk cc
+    | some _ => .error .badLayout
   | _ => .error .badLayout
 
 /-- Decode a share string. (The CLI trims surrounding whitespace before calling this.) -/
@@ -223,19 +256,36 @@ theorem fromBytes4_toBytes (w : UInt32) : fromBytes4 (Crc32.toBytes w) = some w 
   simp only [Crc32.toBytes, fromBytes4, Option.some.injEq]
   bv_decide
 
-/-- Decoding an encoded share gives back exactly the same record. -/
-theorem decodeChars_encodeChars (r : ShareRecord) : decodeChars (encodeChars r) = .ok r := by
-  obtain ⟨setId, k, ⟨⟨x⟩, ys⟩, f⟩ := r
+/-- Decoding an encoded share gives back exactly the same record (whose token has the length its
+format needs: 16 bytes for `qs3`, none before). -/
+theorem decodeChars_encodeChars (r : ShareRecord) (h : r.token.length = tokenLen r.fmt) :
+    decodeChars (encodeChars r) = .ok r := by
+  obtain ⟨setId, k, ⟨⟨x⟩, ys⟩, f, tok⟩ := r
   have hd := Hex.dash_not_mem_encode
   have htag := dash_not_mem_tag f
-  simp only [encodeChars, decodeChars, List.append_assoc, List.cons_append]
-  rw [splitDash_append _ _ htag, splitDash_append _ _ (hd _), splitDash_append _ _ (hd _),
-    splitDash_append _ _ (hd _), splitDash_append _ _ (hd _), splitDash_of_not_mem _ (hd _)]
-  simp [fmtOfTag_tag, Hex.decode_encode, fromBytes4_toBytes, List.map_map, Function.comp_def]
+  cases f with
+  | v3 =>
+    simp only [encodeChars, tokenField, decodeChars, List.append_assoc, List.cons_append]
+    rw [splitDash_append _ _ htag, splitDash_append _ _ (hd _), splitDash_append _ _ (hd _),
+      splitDash_append _ _ (hd _), splitDash_append _ _ (hd _), splitDash_append _ _ (hd _),
+      splitDash_of_not_mem _ (hd _)]
+    simp only [tokenLen] at h
+    simp [fmtOfTag_tag, decodeFields, Hex.decode_encode, fromBytes4_toBytes, List.map_map,
+      Function.comp_def, h, tokenLen]
+  | v1 | v2 =>
+    simp only [tokenLen, List.length_eq_zero_iff] at h
+    subst h
+    simp only [encodeChars, tokenField, decodeChars, List.append_assoc, List.cons_append,
+      List.nil_append]
+    rw [splitDash_append _ _ htag, splitDash_append _ _ (hd _), splitDash_append _ _ (hd _),
+      splitDash_append _ _ (hd _), splitDash_append _ _ (hd _), splitDash_of_not_mem _ (hd _)]
+    simp [fmtOfTag_tag, decodeFields, Hex.decode_encode, fromBytes4_toBytes, List.map_map,
+      Function.comp_def, tokenLen, Hex.decode]
 
-/-- Decoding an encoded share gives back exactly the same record. -/
-theorem decode_encode (r : ShareRecord) : decode (encode r) = .ok r := by
-  simp only [decode, encode, String.toList_ofList, decodeChars_encodeChars]
+/-- Decoding an encoded share gives back exactly the same record (token of the right length). -/
+theorem decode_encode (r : ShareRecord) (h : r.token.length = tokenLen r.fmt) :
+    decode (encode r) = .ok r := by
+  simp only [decode, encode, String.toList_ofList, decodeChars_encodeChars r h]
 
 end Encoding
 end QedShare
