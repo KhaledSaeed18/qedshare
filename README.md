@@ -242,6 +242,7 @@ flowchart LR
 | 16 | Perfect secrecy with tokens: any `k − 1` shares **with their tokens** are equally consistent with every possible secret | `Shamir.perfect_secrecy_tok` | ✅ proven |
 | 17 | CLI: every share string `split` writes (hex or words) reads back to the record it encodes, through the CLI's own text handling (whitespace trimming, word splitting, case, checksum) | `Cli.decodeShare_encodeRecord` | ✅ proven |
 | 18 | CLI round trip: whatever `qedshare split` writes, `qedshare combine` on any `k` or more distinct of those strings, in any order, with any labels, returns exactly the secret. This runs through the same pure functions the executable calls (`makeShares`, `recoverSecret`) | `Cli.recoverSecret_makeShares` (with `Cli.makeShares_eq`) | ✅ proven |
+| 19 | CLI acceptance: when `qedshare combine` returns a secret, every input was read as a share, the shares agree on set id, threshold and format, at least `k` were given, and the secret is exactly `combine` followed by the format's check (for `qs3`, `Token.decode`), so rows 13 and 15 apply to the CLI as it runs | `Cli.recoverSecret_ok` | ✅ proven |
 
 All names are in the `QedShare` namespace. Each one is in the
 [API docs](https://khaledsaeed18.github.io/qedshare/) with its exact statement, a plain-English
@@ -316,7 +317,7 @@ shares this argument says nothing, and only the AMD tag (below) is left.
 **Not proven:** the IO part of the CLI (argument parsing, reading files and stdin, writing
 stdout, the OS random bytes, naming the odd share out), which is covered by 435 tests and an
 end-to-end run in CI; the pure steps between them, from secret and random bytes to share strings
-and back, are proven (rows 17 and 18); and timing side channels (the arithmetic is branch-free and
+and back, are proven (rows 17 to 19); and timing side channels (the arithmetic is branch-free and
 table-free, but constant time is not proven).
 
 ## What you have to trust

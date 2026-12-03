@@ -13,6 +13,8 @@ All notable changes to qedshare. The format follows
   (`makeShares`, `recoverSecret`), including share text, word splitting and the qs3 checks.
 - `Cli.decodeShare_encodeRecord`: every share string `split` writes, hex or words, reads back to
   its record. `Cli.makeShares_eq` describes what `makeShares` writes.
+- `Cli.recoverSecret_ok`: when `combine` returns a secret, it is exactly `combine` followed by
+  the format's check on the given shares, so the forgery bounds apply to the CLI as it runs.
 
 ## [0.7.0] - 2026-12-03
 
