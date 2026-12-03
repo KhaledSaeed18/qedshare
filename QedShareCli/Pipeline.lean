@@ -29,7 +29,7 @@ def maxSecretBytes : Nat := 1024 * 1024
 def maxShareChars : Nat := 3 + 5 + 8 + 2 + 2 + 8 + 2 * (maxSecretBytes + 4)
 
 /-- The largest secret a word share can hold: its payload (`secret ‖ 4-byte tag`) must fit the
-one-byte length field (README, "Share format"). -/
+one-byte length field ([README: Share format](https://github.com/KhaledSaeed18/qedshare#share-format)). -/
 def maxWordsSecretBytes : Nat := 251
 
 /-- Longest text accepted as a word share. The longest real one (255-byte payload) has

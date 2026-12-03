@@ -11,7 +11,7 @@ Checks, in order:
 2. no share has index `0`,
 3. no two shares have the same index,
 4. all payloads have the same length,
-5. **consistency** (ADR 0008): every share after the first `k` lies on the polynomials rebuilt
+5. **consistency** ([README: Forged shares](https://github.com/KhaledSaeed18/qedshare#forged-shares)): every share after the first `k` lies on the polynomials rebuilt
    from the first `k`, i.e. its payload equals `interpolateSharesAt x (shares.take k)` at its
    index `x`.
 
@@ -19,7 +19,8 @@ Check 5 catches a forged or wrong share whenever at least `k` of the given share
 so giving `combine` more than `k` shares protects against cheating shareholders. With exactly
 `k` shares there is nothing to compare against, and the check always passes.
 
-Correctness (`combine_split`) is proved in the `proofs/` package (ADR 0004).
+Correctness (`combine_split`) and forgery detection (`combine_detects_forgery`) are proved in the
+`proofs/` package, which uses Mathlib ([README: Guarantees](https://github.com/KhaledSaeed18/qedshare#guarantees)).
 -/
 
 namespace QedShare

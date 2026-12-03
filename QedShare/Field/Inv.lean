@@ -7,7 +7,7 @@ The nonzero elements of GF(2⁸) form a group of order 255, so `a²⁵⁵ = 1` a
 `a ≠ 0`. We compute `a²⁵⁴` with a fixed chain of squarings and multiplications
 (`254 = 2 + 4 + 8 + 16 + 32 + 64 + 128`), so the sequence of operations never depends on `a`.
 
-In `qedshare`, `inv` is only applied to public share indices (README, section "Threat model"), but
+In `qedshare`, `inv` is only applied to public share indices ([README: Threat model](https://github.com/KhaledSaeed18/qedshare#threat-model)), but
 being constant-time costs nothing here. By this definition `inv 0 = 0`.
 -/
 

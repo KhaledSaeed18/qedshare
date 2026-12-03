@@ -10,5 +10,5 @@ import QedShare.Encoding.Mnemonic
 # Encoding layer
 
 CRC-32, hex, the secret integrity tag, the `qs1` share text format
-(README, section "Share format"), and the word form of shares (BIP-39 English words).
+([README: Share format](https://github.com/KhaledSaeed18/qedshare#share-format)), and the word form of shares (BIP-39 English words).
 -/

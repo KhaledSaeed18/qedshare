@@ -76,6 +76,7 @@ def mul (a b : GF256) : GF256 := ⟨mulByte a.val b.val⟩
 
 instance : Mul GF256 := ⟨mul⟩
 
+/-- The byte of a product is the constant-time byte multiply `mulByte`. -/
 @[simp] theorem val_mul (a b : GF256) : (a * b).val = mulByte a.val b.val := rfl
 
 /-- The constant-time byte multiply equals the textbook byte multiply, for every input. -/

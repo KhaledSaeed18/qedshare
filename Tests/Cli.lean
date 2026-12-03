@@ -7,7 +7,8 @@ import Tests.Rng
 # CLI tests
 
 Argument parsing and the pure split → share strings → combine pipeline, without any IO.
-Includes the forgery from ADR 0008: a shareholder who changes their own share so that, with
+Includes the forgery from [README: Forged shares](https://github.com/KhaledSaeed18/qedshare#forged-shares): a shareholder who changes
+their own share so that, with
 exactly `k` shares, `combine` returns a chosen different secret and every CRC check passes. With
 `k + 1` shares it must be refused, and with `k + 2` the forged share must be named.
 -/
@@ -64,7 +65,8 @@ def sharesB : List String :=
   match makeShares 2 3 "abc".toUTF8.toList (randBytes 2 20).1 [5, 6, 7, 8] with
   | .ok s => s | .error _ => []
 
-/-- The forgery of ADR 0008. The holder of hex share `s` (index `x₁`) wants `combine` with the
+/-- The forgery from [README: Forged shares](https://github.com/KhaledSaeed18/qedshare#forged-shares). The holder of hex share `s`
+(index `x₁`) wants `combine` with the
 share at index `x₂` to return `secret ⊕ ds`. Reconstruction is linear (changing share `x₁` by
 `δ` changes the result by `λ·δ`, `λ = x₂ / (x₁ + x₂)`) and CRC-32 is affine, so they can fix up
 the secret tag too, then re-encode the share with a correct checksum. They never see the
@@ -169,7 +171,7 @@ def cases : List TestCase :=
     ⟨"pipeline: whitespace around shares is fine",
       okEq (recoverSecret [("a", "  " ++ sharesA[0]! ++ "\n"), ("b", sharesA[1]!)])
         "abc".toUTF8.toList⟩,
-    ⟨"forgery (ADR 0008) with exactly k shares still passes: the documented limit",
+    ⟨"forgery with exactly k shares still passes: the documented limit",
       okEq (recoverSecret [("f", forgedC), ("b", sharesC[1]!)]) "send 900 to bob".toUTF8.toList⟩,
     ⟨"forgery with k + 1 shares is refused",
       errContains (recoverSecret [("f", forgedC), ("b", sharesC[1]!), ("c", sharesC[2]!)])

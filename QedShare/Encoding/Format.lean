@@ -9,7 +9,7 @@ import QedShare.Encoding.Hex
 qs1-<setid>-<k>-<x>-<payload>-<checksum>
 ```
 
-All fields are lowercase hex (README, section "Share format"):
+All fields are lowercase hex ([README: Share format](https://github.com/KhaledSaeed18/qedshare#share-format)):
 
 | Field      | Bytes      | Meaning                                                |
 |------------|------------|--------------------------------------------------------|
@@ -93,20 +93,24 @@ theorem splitDash_ne_nil (cs : List Char) : splitDash cs ≠ [] := by
     · simp
     · split <;> simp
 
+/-- A character other than `-` goes to the front of the first field. -/
 theorem splitDash_cons_of_ne (c : Char) (cs : List Char) (h : c ≠ '-') :
     splitDash (c :: cs) = prependHead [c] (splitDash cs) := by
   simp only [splitDash, h, ite_false]
   cases splitDash cs <;> rfl
 
+/-- Prepending to the first field twice is prepending the concatenation once. -/
 theorem prependHead_prependHead (a b : List Char) (l : List (List Char)) :
     prependHead a (prependHead b l) = prependHead (a ++ b) l := by
   cases l <;> simp [prependHead]
 
+/-- Prepending nothing to a non-empty field list changes nothing. -/
 theorem prependHead_nil (l : List (List Char)) (h : l ≠ []) : prependHead [] l = l := by
   cases l with
   | nil => contradiction
   | cons f fs => simp [prependHead]
 
+/-- The loop `splitDashAux` computes `splitDash`, after the fields already collected. -/
 theorem splitDashAux_eq (cs cur : List Char) (acc : Array (List Char)) :
     splitDashAux cs cur acc = acc.toList ++ prependHead cur.reverse (splitDash cs) := by
   induction cs generalizing cur acc with
@@ -164,6 +168,7 @@ def decode (s : String) : Except DecodeError ShareRecord := decodeChars s.toList
 
 /-! ## Round trip -/
 
+/-- Text without `-` is a single field. -/
 theorem splitDash_of_not_mem (f : List Char) (h : '-' ∉ f) : splitDash f = [f] := by
   induction f with
   | nil => rfl
@@ -171,6 +176,7 @@ theorem splitDash_of_not_mem (f : List Char) (h : '-' ∉ f) : splitDash f = [f]
     simp only [List.mem_cons, not_or] at h
     simp [splitDash, Ne.symm h.1, ih h.2]
 
+/-- A field without `-`, then `-`, then the rest: the field comes first, then the rest's fields. -/
 theorem splitDash_append (f rest : List Char) (h : '-' ∉ f) :
     splitDash (f ++ '-' :: rest) = f :: splitDash rest := by
   induction f with
@@ -179,6 +185,7 @@ theorem splitDash_append (f rest : List Char) (h : '-' ∉ f) :
     simp only [List.mem_cons, not_or] at h
     simp [splitDash, Ne.symm h.1, ih h.2]
 
+/-- Reading back the 4 bytes of a 32-bit word gives the word. -/
 theorem fromBytes4_toBytes (w : UInt32) : fromBytes4 (Crc32.toBytes w) = some w := by
   simp only [Crc32.toBytes, fromBytes4, Option.some.injEq]
   bv_decide

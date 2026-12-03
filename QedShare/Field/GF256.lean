@@ -6,7 +6,7 @@ import Std.Tactic.BVDecide
 An element of GF(2⁸) is a byte, read as a polynomial of degree < 8 over GF(2): bit `i` is the
 coefficient of `xⁱ`. Addition (and subtraction) is XOR.
 
-`GF256` is a *structure* wrapping `UInt8`, not an `abbrev` (ADR 0005). That way `+` and `*` on
+`GF256` is a *structure* wrapping `UInt8`, not an `abbrev`. That way `+` and `*` on
 `GF256` can only ever mean field operations, never byte arithmetic mod 256. Lean represents a
 one-field structure as the bare field at runtime, so this costs nothing.
 -/
@@ -44,10 +44,15 @@ instance : Sub GF256 := ⟨add⟩
 /-- Negation is the identity in characteristic 2. -/
 instance : Neg GF256 := ⟨id⟩
 
+/-- The byte of `0` is `0`. -/
 @[simp] theorem val_zero : (0 : GF256).val = 0 := rfl
+/-- The byte of `1` is `1`. -/
 @[simp] theorem val_one : (1 : GF256).val = 1 := rfl
+/-- Addition is XOR of the bytes. -/
 @[simp] theorem val_add (a b : GF256) : (a + b).val = a.val ^^^ b.val := rfl
+/-- Subtraction is also XOR of the bytes. -/
 @[simp] theorem val_sub (a b : GF256) : (a - b).val = a.val ^^^ b.val := rfl
+/-- Every element is its own negative (characteristic 2). -/
 @[simp] theorem neg_eq (a : GF256) : -a = a := rfl
 
 /-- Subtraction is addition. -/

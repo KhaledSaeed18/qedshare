@@ -8,7 +8,7 @@ import QedShare
 This connects our `GF256` to Mathlib's algebra hierarchy, so that Mathlib's polynomial and
 Lagrange-interpolation theorems apply to it. Every operation is the core one (`+` is XOR, `*` is
 the constant-time multiply), and every axiom is a theorem already proved in the core package.
-Nothing is redefined (ADR 0004).
+Nothing is redefined.
 -/
 
 namespace QedShare.GF256

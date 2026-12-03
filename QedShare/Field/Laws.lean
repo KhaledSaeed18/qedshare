@@ -9,7 +9,7 @@ All laws are proved first for the textbook `mulSpecByte` / constant-time `mulByt
 `bv_decide` turns a goal about fixed-width bit vectors into a SAT problem and asks a SAT solver
 (CaDiCaL) for a proof. The solver's LRAT certificate is checked by compiled code, and each
 `bv_decide` call adds one auxiliary axiom (`<theorem>._native.bv_decide.ax_…`) recording that the
-checker accepted it (see the README, "What you have to trust").
+checker accepted it (see [README: What you have to trust](https://github.com/KhaledSaeed18/qedshare#what-you-have-to-trust)).
 -/
 
 namespace QedShare

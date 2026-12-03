@@ -29,6 +29,7 @@ def bitsOfNat : Nat → Nat → List Bool
   | 0, _ => []
   | k + 1, v => (v / 2 ^ k % 2 == 1) :: bitsOfNat k (v % 2 ^ k)
 
+/-- `bitsOfNat k v` has exactly `k` bits. -/
 theorem length_bitsOfNat (k v : Nat) : (bitsOfNat k v).length = k := by
   induction k generalizing v with
   | zero => rfl
@@ -65,6 +66,7 @@ def bitsOfByte (b : UInt8) : List Bool := bitsOfNat 8 b.toNat
 /-- The byte written by (the number of) a list of bits. -/
 def byteOfBits (l : List Bool) : UInt8 := (natOfBits l).toUInt8
 
+/-- A byte has 8 bits. -/
 theorem length_bitsOfByte (b : UInt8) : (bitsOfByte b).length = 8 := length_bitsOfNat 8 _
 
 /-- Reading back the 8 bits of a byte gives the byte (checked for all 256 bytes). -/
@@ -80,6 +82,7 @@ def bytesOfBits (l : List Bool) : List UInt8 :=
 termination_by l.length
 decreasing_by simp; omega
 
+/-- Reading the 8 bits of a byte, followed by more bits, gives the byte first. -/
 theorem bytesOfBits_cons (b : UInt8) (rest : List Bool) :
     bytesOfBits (bitsOfByte b ++ rest) = b :: bytesOfBits rest := by
   have h8 := length_bitsOfByte b
@@ -96,6 +99,7 @@ theorem bytesOfBits_bitsOfBytes_append (bs : List UInt8) (rest : List Bool) :
     simp only [bitsOfBytes, List.flatMap_cons, List.append_assoc] at ih ⊢
     rw [bytesOfBits_cons, ih, List.cons_append]
 
+/-- `n` bytes have `8 · n` bits. -/
 theorem length_bitsOfBytes (bs : List UInt8) : (bitsOfBytes bs).length = 8 * bs.length := by
   induction bs with
   | nil => rfl
@@ -120,6 +124,7 @@ decreasing_by
 /-- The 11 bits of each number, one after the other. -/
 def ungroup11 (ns : List Nat) : List Bool := ns.flatMap (bitsOfNat 11)
 
+/-- Padding the first 11 bits (or fewer) always gives exactly 11 bits. -/
 theorem length_pad11_take (l : List Bool) : (pad11 (l.take 11)).length = 11 := by
   simp [pad11]; omega
 

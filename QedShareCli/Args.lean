@@ -3,7 +3,7 @@
 
 Parsing is pure and total. There is deliberately **no** option that takes the secret itself:
 the secret comes from stdin or a file, never from `argv`, which would leak into shell history and
-the process list (README, section "Threat model").
+the process list ([README: Threat model](https://github.com/KhaledSaeed18/qedshare#threat-model)).
 -/
 
 namespace QedShare.Cli

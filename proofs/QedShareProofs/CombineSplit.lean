@@ -12,7 +12,7 @@ of that byte's polynomial `secret[b] :: rand[b]` at the share indices. That poly
 coefficients and there are at least `k` distinct points, so `interpolate_correct` says the
 Lagrange sum is the polynomial's value at `0`, which is `secret[b]`.
 
-The consistency check (ADR 0008) passes too: `interpolateSharesAt_genuine` says that `k` or more
+The consistency check ([README: Forged shares](https://github.com/KhaledSaeed18/qedshare#forged-shares)) passes too: `interpolateSharesAt_genuine` says that `k` or more
 genuine shares, interpolated at any index `z`, give exactly the genuine share at `z`. So every
 share after the first `k` fits (`combine_consistent_split`).
 -/

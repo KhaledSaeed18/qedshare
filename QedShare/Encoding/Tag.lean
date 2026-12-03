@@ -9,7 +9,7 @@ that got past the per-share checks (`combine` alone cannot tell: any set of poin
 to *some* value).
 
 The tag is split together with the secret, so no individual share reveals anything about it.
-It detects accidents only, not deliberate forgery (README, section "Threat model").
+It detects accidents only, not deliberate forgery ([README: Threat model](https://github.com/KhaledSaeed18/qedshare#threat-model)).
 -/
 
 namespace QedShare

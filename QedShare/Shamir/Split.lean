@@ -8,7 +8,7 @@ Each secret byte `s` gets its own polynomial `f(x) = s + r₁·x + … + r_{k−
 `r₁ … r_{k−1}` are random. Share `i` (for `i = 1 … n`) is the point `x = i` together with the
 values of all those polynomials at `x`.
 
-`split` is pure: the random coefficients are an **argument** (ADR 0002). Only the CLI reads the OS
+`split` is pure: the random coefficients are an **argument**. Only the CLI reads the OS
 random number generator. Theorems can therefore talk about *every* possible choice of randomness.
 -/
 
@@ -52,12 +52,15 @@ def split (p : Params) (secret : List GF256) (rand : List Poly) :
 
 /-! ## Facts about indices -/
 
+/-- The share indices of a split are `1, 2, …, n`. -/
 theorem mem_indices {n : Nat} {x : GF256} :
     x ∈ indices n ↔ ∃ i, i < n ∧ x = ⟨(i + 1).toUInt8⟩ := by
   simp [indices, eq_comm]
 
+/-- There are exactly `n` share indices. -/
 theorem length_indices (n : Nat) : (indices n).length = n := by simp [indices]
 
+/-- No share index is `0` (as long as `n ≤ 255`). -/
 theorem indices_ne_zero {n : Nat} (hn : n ≤ 255) {x : GF256} (hx : x ∈ indices n) : x ≠ 0 := by
   obtain ⟨i, hi, rfl⟩ := mem_indices.mp hx
   intro h
@@ -65,6 +68,7 @@ theorem indices_ne_zero {n : Nat} (hn : n ≤ 255) {x : GF256} (hx : x ∈ indic
   simp [Nat.toUInt8, UInt8.toNat_ofNat] at h'
   omega
 
+/-- The share indices are distinct (as long as `n ≤ 255`). -/
 theorem indices_nodup {n : Nat} (hn : n ≤ 255) : (indices n).Nodup := by
   unfold indices
   rw [List.Nodup, List.pairwise_map]

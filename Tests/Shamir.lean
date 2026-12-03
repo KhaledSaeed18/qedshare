@@ -7,7 +7,7 @@ import Tests.Rng
 
 Round trips `combine (split s) = s` over many secrets and parameters, combining from different
 subsets of shares, plus negative tests (too few shares, duplicates, `x = 0`, bad parameters,
-badly shaped randomness), and the consistency check on extra shares (ADR 0008): a changed
+badly shaped randomness), and the consistency check on extra shares ([README: Forged shares](https://github.com/KhaledSaeed18/qedshare#forged-shares)): a changed
 share is rejected whenever at least `k` genuine shares are given with it.
 -/
 

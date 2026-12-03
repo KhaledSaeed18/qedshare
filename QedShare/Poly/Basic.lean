@@ -35,7 +35,9 @@ def sumPowers : Poly → Nat → GF256 → GF256
   | [], _, _ => 0
   | c :: cs, i, x => c * pow x i + sumPowers cs (i + 1) x
 
+/-- The empty (zero) polynomial is `0` everywhere. -/
 @[simp] theorem eval_nil (x : GF256) : eval [] x = 0 := rfl
+/-- Horner's rule: `(c + X·q)(x) = c + x·q(x)`. -/
 @[simp] theorem eval_cons (c : GF256) (cs : Poly) (x : GF256) :
     eval (c :: cs) x = c + x * eval cs x := rfl
 

@@ -27,8 +27,11 @@ def mul : Poly → Poly → Poly
   | [], _ => []
   | a :: p, q => add (smul a q) (0 :: mul p q)
 
+/-- Adding the empty (zero) polynomial on the left changes nothing. -/
 @[simp] theorem add_nil_left (q : Poly) : add [] q = q := by cases q <;> rfl
+/-- Adding the empty (zero) polynomial on the right changes nothing. -/
 @[simp] theorem add_nil_right (p : Poly) : add p [] = p := by cases p <;> rfl
+/-- Polynomials are added coefficient by coefficient, lowest degree first. -/
 @[simp] theorem add_cons_cons (a b : GF256) (p q : Poly) :
     add (a :: p) (b :: q) = (a + b) :: add p q := rfl
 

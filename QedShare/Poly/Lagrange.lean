@@ -12,11 +12,11 @@ In GF(2⁸), `xⱼ − xᵢ = xⱼ + xᵢ`. The weights `wᵢ` depend only on th
 computed once and reused for every byte of the secret.
 
 Correctness of this formula is `interpolate_correct`, proved in the `proofs/` package with
-Mathlib (ADR 0004).
+Mathlib.
 
 `interpolateAt z` is the same at any point `z`: `wᵢ(z) = Π_{j ≠ i} (z − xⱼ) / (xᵢ − xⱼ)`.
 `combine` uses it to check that extra shares lie on the polynomial rebuilt from the first `k`
-(ADR 0008).
+([README: Forged shares](https://github.com/KhaledSaeed18/qedshare#forged-shares)).
 -/
 
 namespace QedShare

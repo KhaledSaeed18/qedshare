@@ -9,7 +9,7 @@ For a list `T` of nonzero points, `vanishing T = Πₜ (1 + x·t⁻¹)`.
 * It equals `0` at every `t ∈ T`, because the factor for `t` is `1 + t·t⁻¹ = 1 + 1 = 0`.
 * It has `|T| + 1` coefficients (degree `|T|`).
 
-This is the polynomial `g` in the proof of `perfect_secrecy` (README, "Guarantees").
+This is the polynomial `g` in the proof of `perfect_secrecy` ([README: Guarantees](https://github.com/KhaledSaeed18/qedshare#guarantees)).
 (In characteristic 2, `1 − x/t` and `1 + x/t` are the same thing.)
 -/
 
@@ -26,12 +26,15 @@ def vanishing : List GF256 → Poly
   | [] => [1]
   | t :: ts => mul (factor t) (vanishing ts)
 
+/-- The factor `1 + X·t⁻¹` at `x` is `1 + x·t⁻¹`. -/
 theorem eval_factor (t x : GF256) : eval (factor t) x = 1 + x * inv t := by
   simp [factor, mul_zero, add_zero]
 
+/-- Every factor is `1` at `0`. -/
 theorem eval_factor_zero (t : GF256) : eval (factor t) 0 = 1 := by
   rw [eval_factor, zero_mul, add_zero]
 
+/-- The factor for `t ≠ 0` is `0` at `t`. -/
 theorem eval_factor_self (t : GF256) (h : t ≠ 0) : eval (factor t) t = 0 := by
   rw [eval_factor, mul_inv t h, add_self]
 
@@ -53,6 +56,7 @@ theorem eval_vanishing (T : List GF256) (hT : ∀ t ∈ T, t ≠ 0) :
 
 /-! ## Length (degree) bookkeeping -/
 
+/-- The sum of two coefficient lists is as long as the longer one. -/
 theorem length_add (p q : Poly) : (add p q).length = max p.length q.length := by
   induction p generalizing q with
   | nil => simp
@@ -61,6 +65,7 @@ theorem length_add (p q : Poly) : (add p q).length = max p.length q.length := by
     | nil => simp
     | cons b q => simp [ih, Nat.succ_max_succ]
 
+/-- Scaling a polynomial keeps its number of coefficients. -/
 theorem length_smul (c : GF256) (p : Poly) : (smul c p).length = p.length := by
   simp [smul]
 

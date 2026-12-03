@@ -1,8 +1,7 @@
 /-!
 # BIP-39 English word list
 
-The 2048 words of the BIP-39 English word list, used by the word form of shares (README,
-"Share format"). Word number `i` stands for the 11-bit value `i`.
+The 2048 words of the BIP-39 English word list, used by the word form of shares ([README: Share format](https://github.com/KhaledSaeed18/qedshare#share-format)). Word number `i` stands for the 11-bit value `i`.
 
 Checked here by Lean: the list has 2048 entries, no word appears twice (`words_injective`), no two
 words share their first 4 letters, `lookup` of a listed word gives its position

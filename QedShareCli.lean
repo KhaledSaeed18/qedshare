@@ -6,5 +6,5 @@ import QedShareCli.Main
 # QedShareCli
 
 The IO shell of `qedshare`: argument parsing, files, stdin/stdout and OS randomness.
-Only this library may perform `IO` (see the README, section "Design").
+Only this library may perform `IO` (see [README: Design](https://github.com/KhaledSaeed18/qedshare#design)).
 -/

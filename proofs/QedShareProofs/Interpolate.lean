@@ -12,8 +12,7 @@ equals its Lagrange interpolant through those points (because its degree is `< m
 are distinct). Evaluating that interpolant at `0` gives exactly our weighted sum: our weight `wᵢ`
 is the value at `0` of Mathlib's basis polynomial `Lagrange.basis`.
 
-The same holds at any point `z` (`interpolateAt`, used by `combine`'s consistency check,
-ADR 0008): `interpolateAt_eq_eval` says it evaluates Mathlib's interpolant at `z`, so
+The same holds at any point `z` (`interpolateAt`, used by `combine`'s consistency check): `interpolateAt_eq_eval` says it evaluates Mathlib's interpolant at `z`, so
 `interpolateAt_correct` (a polynomial with few enough coefficients is rebuilt at every point) and
 `interpolateAt_node` (at a node it gives that node's value) follow from Mathlib.
 -/

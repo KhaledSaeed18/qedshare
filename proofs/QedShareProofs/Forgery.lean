@@ -3,7 +3,7 @@ import QedShareProofs.CombineSplit
 /-!
 # Forged shares are detected when `k` genuine shares are present
 
-`combine_detects_forgery` (ADR 0008): take a successful `split`, and give `combine` a list of
+`combine_detects_forgery` ([README: Forged shares](https://github.com/KhaledSaeed18/qedshare#forged-shares)): take a successful `split`, and give `combine` a list of
 shares that contains `k` genuine shares of that split (distinct indices) plus at least one share
 that is *not* the split's share at its own index (changed, forged, or from elsewhere). Then
 `combine` refuses. This holds for every forgery: no probability, no computational assumption.
@@ -19,7 +19,7 @@ Proof, for each secret byte `b`:
    the lengths checked by `combine`, the forged share *is* the genuine share at its index:
    a contradiction.
 
-With exactly `k` shares nothing can be compared, and a forgery can pass (README, "Threat model").
+With exactly `k` shares nothing can be compared, and a forgery can pass ([README: Threat model](https://github.com/KhaledSaeed18/qedshare#threat-model)).
 -/
 
 namespace QedShare

@@ -6,7 +6,7 @@ import QedShare.Encoding.Bits
 # Word shares
 
 The word form of a share: the same record as the `qs1` hex form, written as BIP-39 English words
-so it is easier to write on paper and read aloud (README, "Share format").
+so it is easier to write on paper and read aloud ([README: Share format](https://github.com/KhaledSaeed18/qedshare#share-format)).
 
 ```
 bytes = 1 ‖ setid(4) ‖ k(1) ‖ x(1) ‖ len(1) ‖ payload(len) ‖ crc32(4)
@@ -71,6 +71,7 @@ def splitBy (p : Char → Bool) : List Char → List (List Char)
 def splitWords (cs : List Char) : List (List Char) :=
   (splitBy Char.isWhitespace cs).filter (!·.isEmpty)
 
+/-- Text with no separator is a single piece. -/
 theorem splitBy_of_forall {p : Char → Bool} (f : List Char) (h : ∀ c ∈ f, p c = false) :
     splitBy p f = [f] := by
   induction f with
@@ -79,6 +80,7 @@ theorem splitBy_of_forall {p : Char → Bool} (f : List Char) (h : ∀ c ∈ f, 
     simp only [List.mem_cons, forall_eq_or_imp] at h
     simp [splitBy, h.1, ih h.2]
 
+/-- A piece without separators, then a separator, then the rest: the piece comes first. -/
 theorem splitBy_append {p : Char → Bool} (f rest : List Char) (h : ∀ c ∈ f, p c = false)
     (c : Char) (hc : p c = true) : splitBy p (f ++ c :: rest) = f :: splitBy p rest := by
   induction f with
@@ -160,6 +162,7 @@ def decode (s : String) : Except DecodeError ShareRecord := decodeChars s.toList
 
 /-! ## Round trip -/
 
+/-- Below 2048, `wordOf n` is word number `n` of the list. -/
 theorem wordOf_eq {n : Nat} (hn : n < 2048) : wordOf n = Wordlist.words[n]'(by
     rw [Wordlist.size_words]; exact hn) := by
   have hs : n < Wordlist.words.size := by rw [Wordlist.size_words]; exact hn
@@ -178,12 +181,14 @@ theorem lookupAll_map (ns : List Nat) (hns : ∀ n ∈ ns, n < 2048) (pos : Nat)
       wordOf_eq (hns n (by simp)), Wordlist.lookup_getElem n hn, ih hrest]
     rfl
 
+/-- Reading back the 4 bytes of a set id gives the set id. -/
 theorem setIdOf_toBytes (w : UInt32) :
     setIdOf (w >>> 24).toUInt8 (w >>> 16).toUInt8 (w >>> 8).toUInt8 w.toUInt8 = w := by
   have h := fromBytes4_toBytes w
   simp only [Crc32.toBytes] at h
   simp [setIdOf, h]
 
+/-- Taking the bytes of field elements and wrapping them again gives the same elements. -/
 theorem map_mk_val (l : List GF256) : (l.map (·.val)).map GF256.mk = l := by
   induction l with
   | nil => rfl

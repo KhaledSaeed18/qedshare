@@ -59,6 +59,7 @@ def decodeAux : List Char → Array UInt8 → Option (List UInt8)
 /-- Tail-recursive `decode`. -/
 def decodeTR (cs : List Char) : Option (List UInt8) := decodeAux cs #[]
 
+/-- The loop `decodeAux` decodes like `decode`, after the bytes already collected. -/
 theorem decodeAux_eq (cs : List Char) (acc : Array UInt8) :
     decodeAux cs acc = (decode cs).map (acc.toList ++ ·) := by
   induction cs, acc using decodeAux.induct with
@@ -72,6 +73,7 @@ theorem decodeAux_eq (cs : List Char) (acc : Array UInt8) :
     simp only [decodeAux, decode]
     cases hh : undigit hi <;> cases hl : undigit lo <;> simp_all
 
+/-- The loop version computes exactly `decode` (`@[csimp]`: compiled code runs it). -/
 @[csimp] theorem decode_eq_decodeTR : @decode = @decodeTR := by
   funext cs
   simp [decodeTR, decodeAux_eq]
@@ -79,6 +81,7 @@ theorem decodeAux_eq (cs : List Char) (acc : Array UInt8) :
 /-- Hex encoding as a `flatMap` (which Lean's compiler already runs as a loop). -/
 def encodeTR (bs : List UInt8) : List Char := bs.flatMap encodeByte
 
+/-- The `flatMap` version computes exactly `encode` (`@[csimp]`: compiled code runs it). -/
 @[csimp] theorem encode_eq_encodeTR : @encode = @encodeTR := by
   funext bs
   induction bs with

@@ -33,6 +33,7 @@ def shift (T : List GF256) (s s' : List GF256) (rand : List Poly) : List Poly :=
 
 /-! ## The key identity: `t · gₜ(t) = 1` on `T` -/
 
+/-- The vanishing polynomial has constant term `1`: it is `1` followed by `vanishingTail`. -/
 theorem vanishing_eq_cons (T : List GF256) (hT : ∀ t ∈ T, t ≠ 0) :
     vanishing T = 1 :: vanishingTail T := by
   have h0 := (eval_vanishing T hT).1
@@ -42,6 +43,7 @@ theorem vanishing_eq_cons (T : List GF256) (hT : ∀ t ∈ T, t ≠ 0) :
   | nil => rw [h] at hlen; simp at hlen
   | cons c cs => rw [h, eval_zero] at h0; simp [h0]
 
+/-- At each `t ∈ T`, `t · vanishingTail(t) = 1` (because `vanishing(t) = 0`). -/
 theorem mul_eval_vanishingTail (T : List GF256) (hT : ∀ t ∈ T, t ≠ 0) (t : GF256) (ht : t ∈ T) :
     t * eval (vanishingTail T) t = 1 := by
   have h := (eval_vanishing T hT).2 t ht
@@ -63,9 +65,11 @@ theorem eval_shift_byte (T : List GF256) (hT : ∀ t ∈ T, t ≠ 0) (t : GF256)
 
 /-! ## Shape and involution -/
 
+/-- `vanishingTail T` has one coefficient per element of `T`. -/
 theorem length_vanishingTail (T : List GF256) : (vanishingTail T).length = T.length := by
   simp [vanishingTail, length_vanishing]
 
+/-- Adding the same polynomial twice cancels (characteristic 2). -/
 theorem add_add_cancel (r q : Poly) (h : q.length ≤ r.length) : Poly.add (Poly.add r q) q = r := by
   induction r generalizing q with
   | nil => cases q with
@@ -78,10 +82,12 @@ theorem add_add_cancel (r q : Poly) (h : q.length ≤ r.length) : Poly.add (Poly
       simp only [add_cons_cons, List.length_cons] at h ⊢
       rw [ih q (by omega), add_assoc, add_self, add_zero]
 
+/-- `shift` keeps one random polynomial per secret byte. -/
 theorem length_shift (T s s' : List GF256) (rand : List Poly) :
     (shift T s s' rand).length = min (min s.length s'.length) rand.length := by
   simp [shift]
 
+/-- `shift` turns valid randomness into valid randomness (right count, right lengths). -/
 theorem shift_valid (p : Params) (T : List GF256) (hk : T.length ≤ p.k - 1)
     (s s' : List GF256) (hs : s.length = s'.length) (rand : List Poly)
     (hr : ValidRand p s.length rand) : ValidRand p s.length (shift T s s' rand) := by
@@ -93,6 +99,7 @@ theorem shift_valid (p : Params) (T : List GF256) (hk : T.length ≤ p.k - 1)
   rw [length_add, length_smul, length_vanishingTail, hcoef _ (List.getElem_mem ..)]
   omega
 
+/-- `shift` is its own inverse, so it is a bijection on randomness. -/
 theorem shift_shift (p : Params) (T : List GF256) (hk : T.length ≤ p.k - 1)
     (s s' : List GF256) (rand : List Poly) (hr : ValidRand p s.length rand)
     (hs : s.length = s'.length) : shift T s s' (shift T s s' rand) = rand := by
