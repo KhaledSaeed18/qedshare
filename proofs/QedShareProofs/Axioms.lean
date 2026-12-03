@@ -7,6 +7,7 @@ import QedShareProofs.SecrecyCard
 import QedShareProofs.Tower
 import QedShareProofs.AmdDetect
 import QedShareProofs.AmdEndToEnd
+import QedShareProofs.TokenEndToEnd
 
 /-!
 # Axiom audit
@@ -107,3 +108,6 @@ elab "#audit_axioms " id:ident : command => do
 #audit_axioms QedShare.Amd.amd_detect
 #audit_axioms QedShare.Shamir.rebuild_eq
 #audit_axioms QedShare.Shamir.combine_detects_forgery_whp
+#audit_axioms QedShare.Token.tokens_of_decode_forge
+#audit_axioms QedShare.Shamir.combine_detects_forgery_tok
+#audit_axioms QedShare.Shamir.perfect_secrecy_tok
