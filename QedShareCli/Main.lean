@@ -27,7 +27,7 @@ USAGE:
   qedshare combine [<share-file>...]
       Rebuild the secret from shares (from the files, or one per line on stdin) and
       write it to stdout. Hex and word shares can be mixed. Rejects too few, duplicate,
-      damaged or mixed-up shares.
+      damaged or mixed-up shares, and forged ones (see FORGED SHARES).
 
   qedshare convert --words|--hex [<share-file>...]
       Rewrite shares in the other form, one per line. Each share is fully checked;
@@ -35,6 +35,12 @@ USAGE:
 
   qedshare --help | -h
   qedshare --version | -V
+
+FORGED SHARES: a shareholder who changes their share on purpose is caught by the
+32-byte tag in every qs2 share, except with probability about 2^-112 or less. With
+k + 1 or more shares, every given share is also checked against the others, and
+with k + 2 or more the share that does not fit is named. Old qs1 shares are still
+read, but with exactly k of them a forged share cannot be detected.
 
 WORD SHARES use the BIP-39 English word list, but they are NOT a BIP-39 wallet
 mnemonic. When typing them in, case does not matter and the first 4 letters of a
@@ -48,7 +54,7 @@ EXAMPLES:
   qedshare convert --hex shares/share-2.txt
 
 LIMITS: 2 ≤ k ≤ n ≤ 255; secrets up to 1 MiB (for larger files, encrypt them and split the key);
-        word shares up to 251-byte secrets.
+        word shares up to 223-byte secrets.
 EXIT CODES: 0 success · 1 error (unreadable input, rejected shares) · 2 bad usage.
 
 Status: early development, not audited. Do not use for real secrets yet.

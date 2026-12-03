@@ -8,9 +8,10 @@ import Tests.Rng
 
 Argument parsing and the pure split → share strings → combine pipeline, without any IO.
 Includes the forgery from [README: Forged shares](https://github.com/KhaledSaeed18/qedshare#forged-shares): a shareholder who changes
-their own share so that, with
-exactly `k` shares, `combine` returns a chosen different secret and every CRC check passes. With
-`k + 1` shares it must be refused, and with `k + 2` the forged share must be named.
+their own share so that `combine` returns a chosen different secret. On old `qs1` shares, with
+exactly `k` shares it passes every CRC check (the documented limit of `qs1`); on `qs2` shares the
+AMD tag refuses it, and so it does for a share whose index was changed. With `k + 1` shares it is
+refused in both formats, and with `k + 2` the forged share is named.
 -/
 
 namespace QedShare.Tests.Cli
@@ -49,20 +50,22 @@ def errContains {α : Type} (e : Except String α) (part : String) : Bool :=
 def damage (s : String) (i : Nat) : String :=
   String.ofList (s.toList.set i (if s.toList[i]? == some '0' then '1' else '0'))
 
-/-- Split with deterministic "randomness" into the given form. -/
-def sharesOf (form : ShareForm) (k n : Nat) (secret : List UInt8) (seed : UInt32) : List String :=
-  let (random, s') := randBytes seed (randomBytesNeeded k secret.length)
+/-- Split with deterministic "randomness" into the given form (and format, `qs2` by default). -/
+def sharesOf (form : ShareForm) (k n : Nat) (secret : List UInt8) (seed : UInt32)
+    (fmt : Encoding.Fmt := .v2) : List String :=
+  let (random, s') := randBytes seed (randomBytesNeeded k secret.length fmt)
   let (setId, _) := randBytes s' 4
-  match makeShares k n secret random setId form with
+  match makeShares k n secret random setId form fmt with
   | .ok s => s | .error _ => []
 
 /-- Shares of a fixed 2-of-3 split of "abc", and of a different split. -/
 def sharesA : List String :=
-  match makeShares 2 3 "abc".toUTF8.toList (randBytes 1 20).1 [1, 2, 3, 4] with
+  match makeShares 2 3 "abc".toUTF8.toList (randBytes 1 (randomBytesNeeded 2 3)).1 [1, 2, 3, 4] with
   | .ok s => s | .error _ => []
 
+/-- Shares of another 2-of-3 split of "abc". -/
 def sharesB : List String :=
-  match makeShares 2 3 "abc".toUTF8.toList (randBytes 2 20).1 [5, 6, 7, 8] with
+  match makeShares 2 3 "abc".toUTF8.toList (randBytes 2 (randomBytesNeeded 2 3)).1 [5, 6, 7, 8] with
   | .ok s => s | .error _ => []
 
 /-- The forgery from [README: Forged shares](https://github.com/KhaledSaeed18/qedshare#forged-shares). The holder of hex share `s`
@@ -70,26 +73,44 @@ def sharesB : List String :=
 share at index `x₂` to return `secret ⊕ ds`. Reconstruction is linear (changing share `x₁` by
 `δ` changes the result by `λ·δ`, `λ = x₂ / (x₁ + x₂)`) and CRC-32 is affine, so they can fix up
 the secret tag too, then re-encode the share with a correct checksum. They never see the
-secret. -/
+secret. On a `qs2` share the AMD tag cannot be fixed up this way (the forger does not know the
+key), so only the secret bytes are changed. -/
 def forge (s : String) (x2 : GF256) (ds : List UInt8) : String :=
   match Encoding.decode s with
   | .error _ => s
   | .ok r =>
-    let len := r.share.ys.length - 4
-    let dt := Crc32.toBytes (Crc32.crc32 ds ^^^ Crc32.crc32 (List.replicate len 0))
-    let delta := (ds ++ dt).map GF256.mk
+    let delta := match r.fmt with
+      | .v1 =>
+        let len := r.share.ys.length - 4
+        (ds ++ Crc32.toBytes (Crc32.crc32 ds ^^^ Crc32.crc32 (List.replicate len 0))).map GF256.mk
+      | .v2 => (ds ++ List.replicate 32 0).map GF256.mk
     let x1 := r.share.x
     let w := GF256.inv (x2 * GF256.inv (x1 + x2))
     encodeRecord .hex
       { r with share := { r.share with
           ys := List.zipWith (fun y d => y + d * w) r.share.ys delta } }
 
-/-- A 2-of-4 split of "send 100 to bob". -/
+/-- Give a share a different index (re-encoded with a correct checksum). Combined with exactly
+`k` shares, this turns the rebuilt bytes `E` into `a·E + β` with `a ≠ 1`. -/
+def relabel (s : String) (x : GF256) : String :=
+  match Encoding.decode s with
+  | .error _ => s
+  | .ok r => encodeRecord .hex { r with share := { r.share with x := x } }
+
+/-- A 2-of-4 split of "send 100 to bob" (`qs2`). -/
 def sharesC : List String := sharesOf .hex 2 4 "send 100 to bob".toUTF8.toList 33
 
+/-- The same secret split into old `qs1` shares. -/
+def sharesC1 : List String := sharesOf .hex 2 4 "send 100 to bob".toUTF8.toList 33 .v1
+
+/-- The change that turns "100" into "900". -/
+def d900 : List UInt8 := (List.replicate 15 0).set 5 (('1'.toNat ^^^ '9'.toNat).toUInt8)
+
 /-- Share 1 of `sharesC`, forged to turn "100" into "900" when combined with share 2. -/
-def forgedC : String :=
-  forge sharesC[0]! ⟨2⟩ ((List.replicate 15 0).set 5 (('1'.toNat ^^^ '9'.toNat).toUInt8))
+def forgedC : String := forge sharesC[0]! ⟨2⟩ d900
+
+/-- The same forgery on the `qs1` shares. -/
+def forgedC1 : String := forge sharesC1[0]! ⟨2⟩ d900
 
 /-- All CLI tests. -/
 def cases : List TestCase :=
@@ -135,13 +156,17 @@ def cases : List TestCase :=
     ⟨"words: 2-of-3 round trip",
       let ws := sharesOf .words 2 3 "abc".toUTF8.toList 11
       okEq (recoverSecret [("a", ws[0]!), ("b", ws[2]!)]) "abc".toUTF8.toList⟩,
-    ⟨"words: 3-of-5 round trip of a 251-byte secret (the limit)",
-      let secret := (randBytes 31 251).1
+    ⟨"words: 3-of-5 round trip of a 223-byte secret (the limit)",
+      let secret := (randBytes 31 223).1
       let ws := sharesOf .words 3 5 secret 12
       okEq (recoverSecret [("a", ws[4]!), ("b", ws[0]!), ("c", ws[2]!)]) secret⟩,
-    ⟨"words: a 252-byte secret is refused",
-      errContains (makeShares 2 3 (List.replicate 252 1) (randBytes 1 600).1 [0, 0, 0, 0] .words)
-        "at most 251 bytes"⟩,
+    ⟨"words: a 224-byte secret is refused",
+      errContains (makeShares 2 3 (List.replicate 224 1) (randBytes 1 600).1 [0, 0, 0, 0] .words)
+        "at most 223 bytes"⟩,
+    ⟨"words: old qs1 shares still hold 251 bytes",
+      let secret := (randBytes 32 251).1
+      let ws := sharesOf .words 2 3 secret 12 .v1
+      okEq (recoverSecret [("a", ws[2]!), ("b", ws[0]!)]) secret⟩,
     ⟨"words: hex and word shares of one split combine together",
       let hs := sharesOf .hex 2 3 "mixed".toUTF8.toList 13
       let ws := sharesOf .words 2 3 "mixed".toUTF8.toList 13
@@ -167,12 +192,35 @@ def cases : List TestCase :=
       | .ok _ => false
       | .error msg => (msg.splitOn "word 3").length > 1 && (msg.splitOn "secretword").length == 1⟩,
     ⟨"detect: hex vs words",
-      looksHex "qs1-00-11" && !looksHex "acid device wagon" && !looksHex "abandon"⟩,
+      looksHex "qs1-00-11" && looksHex "qs2-00-11" && !looksHex "acid device wagon" &&
+        !looksHex "abandon"⟩,
     ⟨"pipeline: whitespace around shares is fine",
       okEq (recoverSecret [("a", "  " ++ sharesA[0]! ++ "\n"), ("b", sharesA[1]!)])
         "abc".toUTF8.toList⟩,
-    ⟨"forgery with exactly k shares still passes: the documented limit",
-      okEq (recoverSecret [("f", forgedC), ("b", sharesC[1]!)]) "send 900 to bob".toUTF8.toList⟩,
+    ⟨"qs1: forgery with exactly k shares still passes (the documented limit of qs1)",
+      okEq (recoverSecret [("f", forgedC1), ("b", sharesC1[1]!)]) "send 900 to bob".toUTF8.toList⟩,
+    ⟨"qs1: forgery with k + 1 shares is refused",
+      errContains (recoverSecret [("f", forgedC1), ("b", sharesC1[1]!), ("c", sharesC1[2]!)])
+        "wrong or forged"⟩,
+    ⟨"qs1: genuine shares round trip",
+      okEq (recoverSecret [("c", sharesC1[2]!), ("a", sharesC1[0]!)]) "send 100 to bob".toUTF8.toList⟩,
+    ⟨"qs2: split writes qs2", sharesC.all (·.startsWith "qs2-")⟩,
+    ⟨"qs2: forgery with exactly k shares is refused (AMD tag)",
+      errContains (recoverSecret [("f", forgedC), ("b", sharesC[1]!)]) "forged"⟩,
+    ⟨"qs2: forgery with exactly k shares, in either order, is refused",
+      errContains (recoverSecret [("b", sharesC[1]!), ("f", forgedC)]) "integrity check failed"⟩,
+    ⟨"qs2: a share with a changed index is refused with exactly k shares",
+      ([5, 9, 77, 255] : List UInt8).all fun x =>
+        errContains (recoverSecret [("r", relabel sharesC[0]! ⟨x⟩), ("b", sharesC[1]!)])
+          "integrity check failed"⟩,
+    ⟨"qs1: a share with a changed index is refused too (CRC tag, by chance 2^-32)",
+      errContains (recoverSecret [("r", relabel sharesC1[0]! ⟨5⟩), ("b", sharesC1[1]!)])
+        "integrity check failed"⟩,
+    ⟨"qs1 and qs2 shares cannot be mixed (same set id, relabelled format)",
+      let asQs2 := match Encoding.decode sharesC1[1]! with
+        | .ok r => encodeRecord .hex { r with fmt := .v2 }
+        | .error _ => ""
+      errContains (recoverSecret [("a", sharesC1[0]!), ("b", asQs2)]) "mix the qs1 and qs2"⟩,
     ⟨"forgery with k + 1 shares is refused",
       errContains (recoverSecret [("f", forgedC), ("b", sharesC[1]!), ("c", sharesC[2]!)])
         "wrong or forged"⟩,

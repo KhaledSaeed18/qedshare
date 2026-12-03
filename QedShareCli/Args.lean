@@ -8,7 +8,7 @@ the process list ([README: Threat model](https://github.com/KhaledSaeed18/qedsha
 
 namespace QedShare.Cli
 
-/-- How shares are written: `qs1-…` hex, or BIP-39 words. -/
+/-- How shares are written: `qs2-…` hex, or BIP-39 words. -/
 inductive ShareForm where
   | hex
   | words
