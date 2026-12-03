@@ -48,11 +48,13 @@ def parseArgs : List String → Except String Command
   | ["--help"] | ["-h"] | ["help"] => .ok .help
   | ["--version"] | ["-V"] => .ok .version
   | "split" :: rest => do
+    if rest.contains "--help" || rest.contains "-h" then return .help
     let o ← parseSplitOpts {} rest
     match o.k, o.n with
     | some k, some n => .ok (.split k n o.input o.outDir)
     | _, _ => .error "split needs --threshold <k> and --shares <n>"
-  | "combine" :: files => .ok (.combine files)
+  | "combine" :: files =>
+    if files.contains "--help" || files.contains "-h" then .ok .help else .ok (.combine files)
   | cmd :: _ => .error s!"unknown command '{cmd}'"
 
 end QedShare.Cli

@@ -16,20 +16,31 @@ def usage : String :=
   "qedshare — formally verified Shamir's Secret Sharing (GF(2⁸))
 
 USAGE:
-  qedshare split --threshold <k> --shares <n> [--in <file>] [--out-dir <dir>]
+  qedshare split -k <k> -n <n> [--in <file>] [--out-dir <dir>]
       Read the secret from stdin (or --in <file>) and print n shares, one per line.
       With --out-dir, write share-<i>.txt files (owner read/write only) instead.
       Any k shares rebuild the secret; k − 1 shares reveal nothing about it.
-      Limits: 2 ≤ k ≤ n ≤ 255.
+      -k, --threshold <k>   shares needed to rebuild the secret
+      -n, --shares <n>      shares to create
 
   qedshare combine [<share-file>...]
       Rebuild the secret from shares (from the files, or one per line on stdin) and
-      write it to stdout.
+      write it to stdout. Rejects too few, duplicate, damaged or mixed-up shares.
 
   qedshare --help | -h
   qedshare --version | -V
 
-Status: early development. Do not use for real secrets yet."
+EXAMPLES:
+  qedshare split -k 3 -n 5 < secret.txt > shares.txt
+  head -n 3 shares.txt | qedshare combine > secret.txt
+  qedshare split -k 2 -n 3 --in key.bin --out-dir shares/
+  qedshare combine shares/share-1.txt shares/share-3.txt > key.bin
+
+LIMITS: 2 ≤ k ≤ n ≤ 255; secrets up to 1 MiB (for larger files, encrypt them and split the key).
+EXIT CODES: 0 success · 1 error (unreadable input, rejected shares) · 2 bad usage.
+
+Status: early development, not audited. Do not use for real secrets yet.
+Proofs and threat model: https://github.com/KhaledSaeed18/qedshare"
 
 /-- Read all of stdin as bytes. -/
 partial def readStdinBytes : IO ByteArray := do
@@ -66,7 +77,8 @@ def runSplit (k n : Nat) (input : Option String) (outDir : Option String) : IO U
 /-- Run `combine`. -/
 def runCombine (files : List String) : IO Unit := do
   let inputs ← if files.isEmpty then do
-      let text := String.fromUTF8! (← readStdinBytes)
+      let some text := String.fromUTF8? (← readStdinBytes)
+        | throw (IO.userError "stdin is not text: give the shares as lines of text, one per line")
       let lines := (text.splitOn "\n").zipIdx.filter (fun (l, _) => !(trimWs l).isEmpty)
       pure (lines.map fun (l, i) => (s!"stdin line {i + 1}", l))
     else
@@ -83,7 +95,7 @@ def runCombine (files : List String) : IO Unit := do
 def main (args : List String) : IO UInt32 := do
   match parseArgs args with
   | .error msg =>
-    IO.eprintln s!"qedshare: {msg}\n\n{usage}"
+    IO.eprintln s!"qedshare: {msg}\nRun 'qedshare --help' for usage."
     return 2
   | .ok .help =>
     IO.println usage
