@@ -2,6 +2,7 @@ import QedShareProofs.Field
 import QedShareProofs.PolyBridge
 import QedShareProofs.Interpolate
 import QedShareProofs.CombineSplit
+import QedShareProofs.Forgery
 import QedShareProofs.SecrecyCard
 import QedShareProofs.Axioms
 

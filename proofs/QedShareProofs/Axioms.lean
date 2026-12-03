@@ -2,6 +2,7 @@ import QedShareProofs.Field
 import QedShareProofs.PolyBridge
 import QedShareProofs.Interpolate
 import QedShareProofs.CombineSplit
+import QedShareProofs.Forgery
 import QedShareProofs.SecrecyCard
 
 /-!
@@ -65,6 +66,12 @@ elab "#audit_axioms " id:ident : command => do
 #audit_axioms QedShare.Shamir.combine_rejects_zero_index
 #audit_axioms QedShare.Shamir.combine_rejects_duplicates
 #audit_axioms QedShare.Shamir.combine_split
+#audit_axioms QedShare.Poly.interpolateAt_correct
+#audit_axioms QedShare.Poly.interpolateAt_node
+#audit_axioms QedShare.Shamir.sameBytes_iff
+#audit_axioms QedShare.Shamir.combine_rejects_inconsistent
+#audit_axioms QedShare.Shamir.combine_consistent_split
+#audit_axioms QedShare.Shamir.combine_detects_forgery
 #audit_axioms QedShare.Shamir.perfect_secrecy
 #audit_axioms QedShare.Shamir.perfect_secrecy_card
 #audit_axioms QedShare.Shamir.validRand_finite
