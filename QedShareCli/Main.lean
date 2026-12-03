@@ -1,6 +1,7 @@
 import QedShare
 import QedShareCli.Args
 import QedShareCli.Pipeline
+import QedShareCli.Fast
 
 /-!
 # Command-line entry point
@@ -139,7 +140,9 @@ def runSplit (k n : Nat) (input : Option String) (outDir : Option String) (form 
   let secret ← readSecret input
   let random ← IO.getRandomBytes (randomBytesNeeded k secret.size).toUSize
   let setIdBytes ← IO.getRandomBytes 4
-  match makeShares k n secret.toList random.toList setIdBytes.toList form with
+  -- `makeSharesBytes` is `makeShares` on the same bytes (`makeSharesBytes_eq`), without turning
+  -- the random bytes into lists.
+  match makeSharesBytes k n secret.toList random setIdBytes.toList form with
   | .error msg => throw (IO.userError msg)
   | .ok shares =>
     match outDir with

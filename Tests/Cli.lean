@@ -1,5 +1,6 @@
 import QedShareCli.Args
 import QedShareCli.Pipeline
+import QedShareCli.Fast
 import Tests.Harness
 import Tests.Rng
 
@@ -65,6 +66,19 @@ def sharesOf (form : ShareForm) (k n : Nat) (secret : List UInt8) (seed : UInt32
 def sharesA : List String :=
   match makeShares 2 3 "abc".toUTF8.toList (randBytes 1 (randomBytesNeeded 2 3)).1 [1, 2, 3, 4] with
   | .ok s => s | .error _ => []
+
+/-- Run `makeSharesBytes` (what the executable calls) on a byte array and `makeShares` (what the
+theorems are about) on the same bytes, `extra` more or `short` fewer than needed. `true` if both
+give the same result, and that result is a success exactly when `wantOk`.
+(`makeSharesBytes_eq` proves they always agree; this checks the compiled code.) -/
+def fastAgrees (k n : Nat) (secret : List UInt8) (seed : UInt32) (form : ShareForm)
+    (fmt : Encoding.Fmt) (wantOk : Bool := true) (extra short : Nat := 0) : Bool :=
+  let random := (randBytes seed (randomBytesNeeded k secret.length fmt + extra - short)).1
+  match makeSharesBytes k n secret (ByteArray.mk random.toArray) [9, 8, 7, 6] form fmt,
+      makeShares k n secret random [9, 8, 7, 6] form fmt with
+  | .ok a, .ok b => wantOk && a == b && a.length == n
+  | .error a, .error b => !wantOk && a == b
+  | _, _ => false
 
 /-- The same kind of split of "abc", written as words. -/
 def wordsA : List String := sharesOf .words 2 3 "abc".toUTF8.toList 1
@@ -241,6 +255,24 @@ def cases : List TestCase :=
         (parseArgs ["split", "-k", "4", "-n", "3"]).toBool == false &&
         (parseArgs ["split", "-k", "2", "-n", "256"]).toBool == false &&
         okEq (parseArgs ["split", "-k", "255", "-n", "255"]) (.split 255 255 none none .hex)⟩,
+    ⟨"fast split path = makeShares: qs3, qs2, qs1, hex",
+      fastAgrees 2 3 "abc".toUTF8.toList 11 .hex .v3 && fastAgrees 3 5 (randBytes 5 40).1 12 .hex .v2 &&
+        fastAgrees 4 4 (randBytes 6 33).1 13 .hex .v1 && fastAgrees 7 9 [0] 14 .hex .v3⟩,
+    ⟨"fast split path = makeShares: words",
+      fastAgrees 2 3 (randBytes 7 20).1 15 .words .v3 && fastAgrees 3 4 (randBytes 8 100).1 16 .words .v2 &&
+        fastAgrees 2 2 (randBytes 9 251).1 17 .words .v1⟩,
+    ⟨"fast split path = makeShares: largest threshold and share count",
+      fastAgrees 255 255 (randBytes 10 3).1 18 .hex .v3 && fastAgrees 2 255 (randBytes 11 17).1 19 .hex .v3⟩,
+    ⟨"fast split path = makeShares: more random bytes than needed",
+      fastAgrees 3 5 (randBytes 12 50).1 20 .hex .v3 true 1000 &&
+        fastAgrees 3 5 (randBytes 12 50).1 20 .hex .v1 true 7⟩,
+    ⟨"fast split path = makeShares: the same errors",
+      fastAgrees 3 5 (randBytes 13 50).1 21 .hex .v3 false 0 1 &&
+        fastAgrees 3 5 (randBytes 13 50).1 21 .hex .v2 false 0 60 &&
+        fastAgrees 3 5 [] 22 .hex .v3 false && fastAgrees 1 5 [1, 2] 23 .hex .v3 false &&
+        fastAgrees 5 4 [1, 2] 24 .hex .v3 false && fastAgrees 2 256 [1, 2] 25 .hex .v3 false &&
+        fastAgrees 2 3 (randBytes 14 200).1 26 .words .v3 false &&
+        fastAgrees 14 20 [1] 27 .words .v3 false⟩,
     ⟨"input: a file with one hex share is one share",
       fileShares "f" (sharesA[0]! ++ "\n") == [("f", sharesA[0]! ++ "\n")]⟩,
     ⟨"input: a file with several hex shares has one per line",
