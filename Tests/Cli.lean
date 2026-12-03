@@ -35,6 +35,12 @@ def rejects (inputs : List String) : Bool :=
   | .error _ => true
   | .ok _ => false
 
+/-- `true` if `e` failed with a message containing `part`. -/
+def errContains {α : Type} (e : Except String α) (part : String) : Bool :=
+  match e with
+  | .ok _ => false
+  | .error msg => (msg.splitOn part).length > 1
+
 /-- Shares of a fixed 2-of-3 split of "abc", and of a different split. -/
 def sharesA : List String :=
   match makeShares 2 3 "abc".toUTF8.toList (randBytes 1 20).1 [1, 2, 3, 4] with
@@ -58,6 +64,9 @@ def cases : List TestCase :=
       (parseArgs ["split", "-k", "x", "-n", "5"]).toBool == false⟩,
     ⟨"args: unknown command is an error", (parseArgs ["frobnicate"]).toBool == false⟩,
     ⟨"args: combine with files", okEq (parseArgs ["combine", "a", "b"]) (.combine ["a", "b"])⟩,
+    ⟨"args: split --help shows help", okEq (parseArgs ["split", "--help"]) .help⟩,
+    ⟨"args: split -k 2 -h shows help", okEq (parseArgs ["split", "-k", "2", "-h"]) .help⟩,
+    ⟨"args: combine --help shows help", okEq (parseArgs ["combine", "--help"]) .help⟩,
     ⟨"pipeline: 2-of-3 round trip", pipelineRoundTrip 2 3 "abc".toUTF8.toList 1 [0, 2]⟩,
     ⟨"pipeline: 5-of-9 round trip", pipelineRoundTrip 5 9 (randBytes 77 100).1 3 [8, 1, 6, 3, 4]⟩,
     ⟨"pipeline: empty secret rejected", (makeShares 2 3 [] [] [0, 0, 0, 0]).toBool == false⟩,
@@ -66,6 +75,14 @@ def cases : List TestCase :=
     ⟨"pipeline: shares from two splits rejected", rejects [sharesA[0]!, sharesB[1]!]⟩,
     ⟨"pipeline: too few shares rejected", rejects [sharesA[0]!]⟩,
     ⟨"pipeline: garbage rejected", rejects ["hello", "world"]⟩,
+    ⟨"pipeline: secret over 1 MiB rejected",
+      errContains (makeShares 2 3 (List.replicate (maxSecretBytes + 1) 7) [] [0, 0, 0, 0])
+        "too large"⟩,
+    ⟨"pipeline: over-long share rejected before decoding",
+      errContains (recoverSecret [("a", String.ofList (List.replicate (maxShareChars + 1) 'a')),
+        ("b", sharesA[1]!)]) "too long"⟩,
+    ⟨"pipeline: 1 MiB secret round trip (limit; guards against quadratic code)",
+      pipelineRoundTrip 2 3 (randBytes 5 maxSecretBytes).1 9 [2, 0]⟩,
     ⟨"pipeline: whitespace around shares is fine",
       okEq (recoverSecret [("a", "  " ++ sharesA[0]! ++ "\n"), ("b", sharesA[1]!)])
         "abc".toUTF8.toList⟩ ] ++
