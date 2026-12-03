@@ -10,12 +10,34 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch or pull request replaces the run in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    name: Build (lake build --wfail)
-    runs-on: ubuntu-latest
+    name: Build, tests, end-to-end (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
+
+      # The version is written in three places; a release must change all of them.
+      - name: Version is the same in lakefile.toml, Version.lean and CHANGELOG.md
+        run: |
+          set -euo pipefail
+          lake_v=$(sed -n 's/^version = "\(.*\)"$/\1/p' lakefile.toml)
+          lean_v=$(sed -n 's/^def version : String := "\(.*\)"$/\1/p' QedShare/Version.lean)
+          log_v=$(sed -n 's/^## \[\([0-9][0-9.]*\)\].*/\1/p' CHANGELOG.md | head -n 1)
+          echo "lakefile.toml $lake_v, Version.lean $lean_v, CHANGELOG.md $log_v"
+          test -n "$lake_v"
+          test "$lake_v" = "$lean_v"
+          test "$lake_v" = "$log_v"
 
       # Installs elan + the pinned toolchain, then runs `lake build --wfail`.
       # --wfail turns every warning into an error, including "declaration uses 'sorry'",
@@ -37,8 +59,9 @@ jobs:
           sed -n '/^def words/,/"\]$/p' QedShare/Encoding/Wordlist.lean \
             | grep -o '"[a-z]*"' | tr -d '"' > wordlist.txt
           test "$(wc -l < wordlist.txt)" -eq 2048
+          # `shasum` is on both the Linux and the macOS runners (`sha256sum` only on Linux).
           echo "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda  wordlist.txt" \
-            | sha256sum -c -
+            | shasum -a 256 -c -
 
       - name: CLI smoke test
         run: |
@@ -49,6 +72,22 @@ jobs:
         run: |
           set -euo pipefail
           Q=.lake/build/bin/qedshare
+          # `refused <stdin-file> <command…>`: the command must exit with code 1 (a clean error:
+          # not success, not bad usage, not a crash) and write nothing to stdout. Its stderr is
+          # left in err.txt.
+          refused() {
+            local in="$1" rc=0; shift
+            "$@" < "$in" > out.txt 2> err.txt || rc=$?
+            if [ "$rc" -ne 1 ]; then echo "expected exit code 1, got $rc: $*"; cat err.txt; exit 1; fi
+            if [ -s out.txt ]; then echo "wrote to stdout although it failed: $*"; exit 1; fi
+          }
+          # `badusage <command…>`: the command must exit with code 2 before doing anything.
+          badusage() {
+            local rc=0
+            "$@" < /dev/null > out.txt 2> err.txt || rc=$?
+            if [ "$rc" -ne 2 ]; then echo "expected exit code 2, got $rc: $*"; cat err.txt; exit 1; fi
+            if [ -s out.txt ]; then echo "wrote to stdout although it failed: $*"; exit 1; fi
+          }
           head -c 200 /dev/urandom > secret.bin
           head -c 32 /dev/urandom > secret-small.bin
           $Q split --threshold 3 --shares 5 < secret.bin > shares.txt
@@ -57,27 +96,81 @@ jobs:
           sed -n '5p;2p;4p' shares.txt | $Q combine > out2.bin
           cmp secret.bin out1.bin
           cmp secret.bin out2.bin
+          # A file with several shares, one per line, is read as those shares.
+          $Q combine shares.txt | cmp - secret.bin
           # Too few shares must fail.
-          if sed -n '1p;2p' shares.txt | $Q combine > /dev/null; then exit 1; fi
+          sed -n '1p;2p' shares.txt > in.txt
+          refused in.txt $Q combine
           # A damaged share (one payload hex digit changed) must fail.
-          if sed -n '1p;2p;3p' shares.txt \
+          sed -n '1p;2p;3p' shares.txt \
             | awk 'NR==1{c=substr($0,25,1); r=(c=="0")?"1":"0"; $0=substr($0,1,24) r substr($0,26)} {print}' \
-            | $Q combine > /dev/null; then exit 1; fi
+            > in.txt
+          refused in.txt $Q combine
+          grep -q "stdin line 1: checksum mismatch" err.txt
           # Binary garbage on stdin is a clean error, not a crash.
-          if head -c 64 /dev/urandom | $Q combine > /dev/null; then exit 1; fi
+          head -c 64 /dev/urandom > in.txt
+          refused in.txt $Q combine
           # Secrets over 1 MiB are refused; exactly 1 MiB round-trips.
-          if head -c 1048577 /dev/urandom | $Q split -k 2 -n 3 > /dev/null; then exit 1; fi
+          head -c 1048577 /dev/urandom > in.txt
+          refused in.txt $Q split -k 2 -n 3
+          grep -q "too large" err.txt
+          refused /dev/null $Q split -k 2 -n 3 --in in.txt
           head -c 1048576 /dev/urandom > big.bin
           $Q split -k 2 -n 3 --in big.bin > big-shares.txt
           sed -n '3p;1p' big-shares.txt | $Q combine | cmp - big.bin
+          # Bad usage is exit code 2: unknown command or option, repeated option, bad numbers.
+          badusage $Q frobnicate
+          badusage $Q combine --bogus shares.txt
+          badusage $Q split -k 2 -k 3 -n 5 --in secret.bin
+          badusage $Q split -k 1 -n 5 --in secret.bin
+          badusage $Q split -k 3 -n 256 --in secret.bin
+          badusage $Q split -k 1_0 -n 20 --in secret.bin
+          badusage $Q convert shares.txt
+          # Missing and unreadable files are clean errors.
+          refused /dev/null $Q combine no-such-file.txt
+          refused /dev/null $Q split -k 2 -n 3 --in no-such-file.bin
+          # --out-dir: files and a new directory are for the owner only, nothing is overwritten.
+          $Q split -k 2 -n 3 --in secret-small.bin --out-dir od
+          test "$(ls od | wc -l)" -eq 3
+          test "$(ls -ld od | cut -c1-10)" = "drwx------"
+          test "$(ls -l od/share-1.txt | cut -c1-10)" = "-rw-------"
+          cp od/share-2.txt keep.txt
+          refused /dev/null $Q split -k 2 -n 3 --in secret-small.bin --out-dir od
+          grep -q "refusing to overwrite" err.txt
+          cmp od/share-2.txt keep.txt
+          # combine -o: a new owner-only file, never overwritten.
+          $Q combine -o od/secret.bin od/share-3.txt od/share-1.txt
+          cmp od/secret.bin secret-small.bin
+          test "$(ls -l od/secret.bin | cut -c1-10)" = "-rw-------"
+          refused /dev/null $Q combine -o od/secret.bin od/share-3.txt od/share-1.txt
+          grep -q "refusing to overwrite" err.txt
+          # A rejected set of shares leaves no output file behind.
+          refused /dev/null $Q combine -o od/none.bin od/share-1.txt
+          test ! -e od/none.bin
+          # verify: the checks of combine, without the secret. info: what the shares say.
+          $Q verify od/share-1.txt od/share-2.txt od/share-3.txt > v.txt
+          grep -q "3 shares fit together and rebuild a secret of 32 bytes" v.txt
+          refused /dev/null $Q verify od/share-1.txt
+          $Q info od/share-2.txt > i.txt
+          grep -q "od/share-2.txt: qs3 hex share, set [0-9a-f]\{8\}, index 2, threshold 2, secret of 32 bytes" i.txt
+          grep -q "1 more needed" i.txt
+          $Q info shares.txt | grep -q "5 different shares of set [0-9a-f]\{8\}: enough to rebuild"
           # Word shares: round trip, mixed with hex, and convert in both directions.
           $Q split -k 3 -n 5 --words < secret-small.bin > words.txt
           sed -n '5p;1p;3p' words.txt | $Q combine | cmp - secret-small.bin
+          $Q combine words.txt | cmp - secret-small.bin
           $Q convert --hex < words.txt > hex.txt
           (sed -n 2p hex.txt; sed -n 4p words.txt; sed -n 5p hex.txt) | $Q combine | cmp - secret-small.bin
           $Q convert --words < hex.txt | cmp - words.txt
+          # A word share wrapped over several lines in its own file is still one share.
+          sed -n 1p words.txt | tr ' ' '\n' > wrapped.txt
+          sed -n 2p words.txt > w2.txt
+          sed -n 3p words.txt > w3.txt
+          $Q combine wrapped.txt w2.txt w3.txt | cmp - secret-small.bin
           # A mistyped word is rejected.
-          if (sed -n 1p words.txt | awk '{$2="zzzz"; print}'; sed -n '2p;3p' words.txt) | $Q combine > /dev/null; then exit 1; fi
+          (sed -n 1p words.txt | awk '{$2="zzzz"; print}'; sed -n '2p;3p' words.txt) > in.txt
+          refused in.txt $Q combine
+          grep -q "stdin line 1: word 2 is not in the word list" err.txt
           # Forged shares (README "Forged shares"; scripts/forge-share.py). With exactly k shares
           # the AMD tag and the share tokens refuse a changed secret and a changed index; with k + 1 the consistency
           # check refuses, with k + 2 the forged share is named, and the genuine shares alone
@@ -86,16 +179,25 @@ jobs:
           $Q split -k 2 -n 4 --in fs.txt --out-dir fsh
           grep -q '^qs3-' fsh/share-1.txt
           python3 -I scripts/forge-share.py 2 5 08 < fsh/share-1.txt > forged.txt
-          if cat forged.txt fsh/share-2.txt | $Q combine > out.txt 2> err.txt; then exit 1; fi
+          cat forged.txt fsh/share-2.txt > in.txt
+          refused in.txt $Q combine
           grep -q "integrity check failed" err.txt
+          cat err.txt > all-err.txt
           python3 -I scripts/forge-share.py --relabel 7 < fsh/share-1.txt > relabelled.txt
-          if cat relabelled.txt fsh/share-2.txt | $Q combine > out.txt 2> err.txt; then exit 1; fi
+          cat relabelled.txt fsh/share-2.txt > in.txt
+          refused in.txt $Q combine
           grep -q "integrity check failed" err.txt
-          if cat forged.txt fsh/share-2.txt fsh/share-3.txt | $Q combine 2> err.txt; then exit 1; fi
+          cat err.txt >> all-err.txt
+          cat forged.txt fsh/share-2.txt fsh/share-3.txt > in.txt
+          refused in.txt $Q combine
           grep -q "wrong or forged" err.txt
-          if $Q combine fsh/share-2.txt forged.txt fsh/share-3.txt fsh/share-4.txt 2> err.txt; then exit 1; fi
+          cat err.txt >> all-err.txt
+          refused /dev/null $Q combine fsh/share-2.txt forged.txt fsh/share-3.txt fsh/share-4.txt
           grep -q "forged.txt is the odd one out" err.txt
-          if grep -q "send" err.txt; then exit 1; fi
+          cat err.txt >> all-err.txt
+          refused /dev/null $Q verify fsh/share-2.txt forged.txt fsh/share-3.txt fsh/share-4.txt
+          cat err.txt >> all-err.txt
+          if grep -q -e "send" -e "bob" all-err.txt; then exit 1; fi
           $Q combine fsh/share-2.txt fsh/share-3.txt fsh/share-4.txt | cmp - fs.txt
           # The cancel attack (README "Forged shares"; scripts/cancel-attack.py): forgers with
           # k - 1 shares and a new index, next to two honest shares, made qs2 return their own
@@ -104,16 +206,18 @@ jobs:
           printf 'attacker chosen!' | $Q split -k 3 -n 3 > own.txt
           cat gap/share-1.txt gap/share-2.txt > mine.txt
           python3 -I scripts/cancel-attack.py mine.txt own.txt 3,4 > cancel.txt
-          if cat gap/share-3.txt gap/share-4.txt cancel.txt | $Q combine > out.txt 2> err.txt; then exit 1; fi
+          cat gap/share-3.txt gap/share-4.txt cancel.txt > in.txt
+          refused in.txt $Q combine
           grep -q "integrity check failed" err.txt
-          if grep -q "secret" out.txt; then exit 1; fi
-          if cat gap/share-3.txt gap/share-4.txt gap/share-5.txt cancel.txt | $Q combine 2> err.txt; then exit 1; fi
+          cat gap/share-3.txt gap/share-4.txt gap/share-5.txt cancel.txt > in.txt
+          refused in.txt $Q combine
           grep -q "wrong or forged" err.txt
           echo "end-to-end OK"
 
   proofs:
     name: Mathlib proofs + axiom audit (proofs/)
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
