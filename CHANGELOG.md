@@ -6,6 +6,42 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+### Added
+- **`qs2` shares with an AMD tag** (algebraic manipulation detection, Cramer et al. 2008). `split`
+  now extends the secret `s` to `s ‖ x ‖ t` before splitting, where `x` is a random 16-byte key and
+  `t = x^(D+2) + Σ sᵢ·xⁱ` over GF(2¹²⁸) (`sᵢ` the 16-byte blocks of `s`); `combine` recomputes and
+  checks it. This catches forged shares even with exactly `k` shares in the cases below. Overhead:
+  32 bytes per share (the CRC-32 tag was 4).
+- GF(2¹²⁸) as four quadratic extensions of GF(2⁸) (`QedShare.Field.Tower`), using only the
+  constant-time GF(2⁸) multiply. Proven a field with 2¹²⁸ elements (`GF2_128.isField`, via
+  `trace(c) = 1` for each step), with byte scaling equal to field multiplication.
+- `D` is the smallest odd number `≥ ⌈|s|/16⌉` with `gcd(D + 1, 255) = 1`: the second condition
+  handles forgers who change a share's index, which multiplies the rebuilt bytes by `a ≠ 1`
+  (the textbook choice of `D` fails there; a test shows it).
+- Proven: `amd_detect` (a change `a·E + Δ`, `a ≠ 0`, other than the identity passes for at most
+  `D + 2` of the 2¹²⁸ keys), and end to end `combine_detects_forgery_whp`: over all randomness,
+  a changed result is accepted with probability at most `(D + 2) / 2¹²⁸` when only one honest
+  share is given, or when the forgers' shares and the indices they hand in stay within `k − 1`
+  indices. Both are in the axiom audit.
+- `scripts/forge-share.py --relabel` (hand in a share under another index) and
+  `scripts/cancel-attack.py` (the gap below). CI checks that forged and relabelled `qs2` shares are
+  refused with exactly `k`, and that the gap still exists (so the README stays true).
+
+### Changed
+- `split` writes `qs2` hex shares and version-2 word shares. The per-share CRC-32 of `qs2` covers a
+  version byte too. `combine` and `convert` still read `qs1` and version-1 word shares, and
+  `combine` refuses a set that mixes the two formats.
+- Word shares now hold secrets of at most **223 bytes** (was 251), because the tag is 28 bytes
+  longer; a share has `⌈8·(L + 44) / 11⌉` words.
+- README, `--help`, SECURITY: the guarantees with exactly `k` shares are stated precisely, and
+  `k + 1` shares remain the main advice.
+
+### Known limitation
+- With exactly `k` shares, forgers who hold `k − 1` shares and hand in a share under a *new* index
+  next to two or more honest shares can make the rebuilt bytes independent of the secret, and
+  choose the result. No tag inside the secret can catch this. Give `combine` `k + 1` shares: that
+  refusal (`combine_detects_forgery`) is certain.
+
 ## [0.5.1] - 2026-12-03
 
 Documentation only: no change to the code, the share format or any theorem.
