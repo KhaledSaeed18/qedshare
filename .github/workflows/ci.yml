@@ -78,6 +78,19 @@ jobs:
           $Q convert --words < hex.txt | cmp - words.txt
           # A mistyped word is rejected.
           if (sed -n 1p words.txt | awk '{$2="zzzz"; print}'; sed -n '2p;3p' words.txt) | $Q combine > /dev/null; then exit 1; fi
+          # A forged share (README "Threat model"; scripts/forge-share.py): with exactly k shares it
+          # changes the secret undetected (the documented limit), with k + 1 it is refused, with
+          # k + 2 it is named, and the genuine shares alone still give back the secret.
+          printf 'send 100 to bob' > fs.txt
+          $Q split -k 2 -n 4 --in fs.txt --out-dir fsh
+          python3 -I scripts/forge-share.py 2 5 08 < fsh/share-1.txt > forged.txt
+          test "$(cat forged.txt fsh/share-2.txt | $Q combine)" = "send 900 to bob"
+          if cat forged.txt fsh/share-2.txt fsh/share-3.txt | $Q combine 2> err.txt; then exit 1; fi
+          grep -q "wrong or forged" err.txt
+          if $Q combine fsh/share-2.txt forged.txt fsh/share-3.txt fsh/share-4.txt 2> err.txt; then exit 1; fi
+          grep -q "forged.txt is the odd one out" err.txt
+          if grep -q "send" err.txt; then exit 1; fi
+          $Q combine fsh/share-2.txt fsh/share-3.txt fsh/share-4.txt | cmp - fs.txt
           echo "end-to-end OK"
 
   proofs:
