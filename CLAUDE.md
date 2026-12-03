@@ -16,7 +16,7 @@ just tests. The current phase is tracked in `docs/05-roadmap.md` — read `docs/
 2. `docs/02-architecture.md` — module layout and the pure-core / IO-shell rule.
 3. `docs/03-theorems.md` — the theorem list; keep it in sync with the code.
 4. `docs/04-threat-model.md` — what we do and do not claim.
-5. `docs/07-development.md` — toolchain install and the Phase 0 scaffolding plan.
+5. `docs/07-development.md` — toolchain install, build, CI, proof workflow and release steps.
 6. `docs/decisions/` — accepted ADRs (name, Mathlib, GF256 representation, …). Don't re-decide them.
 
 ## Commands
