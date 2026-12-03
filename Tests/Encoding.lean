@@ -21,6 +21,35 @@ def failsWith (s : String) (e : DecodeError) : Bool :=
   | .error e' => e' == e
   | .ok _ => false
 
+/-- `true` if decoding the word share succeeds and gives `r`. -/
+def wordsDecodeTo (s : String) (r : ShareRecord) : Bool :=
+  match Mnemonic.decode s with
+  | .ok r' => r' == r
+  | .error _ => false
+
+/-- `true` if decoding the word share fails. -/
+def wordsFails (s : String) : Bool :=
+  match Mnemonic.decode s with
+  | .ok _ => false
+  | .error _ => true
+
+/-- `true` if decoding the word share fails with exactly this error. -/
+def wordsFailsWith (s : String) (e : Mnemonic.DecodeError) : Bool :=
+  match Mnemonic.decode s with
+  | .ok _ => false
+  | .error e' => e' == e
+
+/-- Replace word `i` and join with spaces. -/
+def replaceWord (ws : List String) (i : Nat) (w : String) : String := " ".intercalate (ws.set i w)
+
+/-- Write words the way a person might: odd words in upper case, every third word cut to 4
+letters, newlines and double spaces between words. -/
+def messUp (ws : List String) : String :=
+  let ws := ws.zipIdx.map fun (w, i) =>
+    let w := if i % 3 == 0 then String.ofList (w.toList.take 4) else w
+    if i % 2 == 1 then w.toUpper else w
+  "  " ++ "\n  ".intercalate ws ++ "\n"
+
 /-- `true` if decoding succeeds and gives `r`. -/
 def decodesTo (s : String) (r : ShareRecord) : Bool :=
   match decode s with
@@ -60,6 +89,31 @@ def cases : List TestCase :=
         let bs := (randBytes (n.toUInt32 + 900) n).1
         let ws := Bits.pack bs
         Bits.unpack n ws == bs && ws.length == (8 * n + 10) / 11 && ws.all (· < 2048)⟩,
+    ⟨"words: sample share round trip", wordsDecodeTo (Mnemonic.encode sample) sample⟩,
+    ⟨"words: 3-byte payload = 15 bytes = 120 bits gives 11 words",
+      (Mnemonic.encodeWords sample).length == 11⟩,
+    ⟨"words: upper case, abbreviations and extra whitespace are accepted",
+      wordsDecodeTo (messUp (Mnemonic.encodeWords sample)) sample⟩,
+    ⟨"words: unknown word reports its position, not the word",
+      wordsFailsWith (replaceWord (Mnemonic.encodeWords sample) 3 "notaword")
+        (.unknownWord 3)⟩,
+    ⟨"words: a missing word is rejected",
+      wordsFails (" ".intercalate (Mnemonic.encodeWords sample).dropLast)⟩,
+    ⟨"words: an extra word is rejected",
+      wordsFails (Mnemonic.encode sample ++ " abandon")⟩,
+    ⟨"words: every single changed word is rejected",
+      let ws := Mnemonic.encodeWords sample
+      (List.range ws.length).all fun i =>
+        let other := if ws[i]! == "zoo" then "abandon" else "zoo"
+        wordsFails (replaceWord ws i other)⟩,
+    ⟨"words: swapping two words is rejected",
+      let ws := Mnemonic.encodeWords sample
+      wordsFails (" ".intercalate ((ws.set 2 ws[5]!).set 5 ws[2]!))⟩,
+    ⟨"words: empty input is rejected", wordsFails "" && wordsFails "   \n "⟩,
+    ⟨"words: 255-byte payload round trips, 256 does not",
+      let r255 : ShareRecord := ⟨1, 2, ⟨⟨3⟩, (List.range 255).map fun i => ⟨i.toUInt8⟩⟩⟩
+      let r256 : ShareRecord := ⟨1, 2, ⟨⟨3⟩, (List.range 256).map fun i => ⟨i.toUInt8⟩⟩⟩
+      wordsDecodeTo (Mnemonic.encode r255) r255 && wordsFails (Mnemonic.encode r256)⟩,
     ⟨"wordlist: first, last and a middle word",
       Wordlist.words[0]! == "abandon" && Wordlist.words[2047]! == "zoo" &&
         Wordlist.words[1024]! == "length"⟩,
@@ -79,7 +133,13 @@ def cases : List TestCase :=
     let (bytes, _) := randBytes (i.toUInt32 * 31 + 5) (i + 1)
     let r : ShareRecord := ⟨i.toUInt32 * 0x9E3779B9, (i % 254 + 2).toUInt8,
       ⟨⟨(i % 255 + 1).toUInt8⟩, bytes.map GF256.mk⟩⟩
-    ⟨s!"random share round trip {i}", decodesTo (encode r) r⟩)
+    ⟨s!"random share round trip {i}", decodesTo (encode r) r⟩) ++
+  ((List.range 30).map fun i =>
+    let (bytes, _) := randBytes (i.toUInt32 * 17 + 3) (i * 7 % 256)
+    let r : ShareRecord := ⟨i.toUInt32 * 0x9E3779B9, (i % 254 + 2).toUInt8,
+      ⟨⟨(i % 255 + 1).toUInt8⟩, bytes.map GF256.mk⟩⟩
+    ⟨s!"random word share round trip {i} ({i * 7 % 256} bytes)",
+      wordsDecodeTo (Mnemonic.encode r) r⟩)
 
 /-- Run all encoding tests and return the number of failures. -/
 def run : IO Nat := runTests "encoding" cases

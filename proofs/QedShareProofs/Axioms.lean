@@ -74,3 +74,7 @@ elab "#audit_axioms " id:ident : command => do
 #audit_axioms QedShare.Hex.decode_encode
 #audit_axioms QedShare.Encoding.decode_encode
 #audit_axioms QedShare.Encoding.stripTag_withTag
+#audit_axioms QedShare.Bits.unpack_pack
+#audit_axioms QedShare.Wordlist.lookup_getElem
+#audit_axioms QedShare.Wordlist.prefix_unique
+#audit_axioms QedShare.Mnemonic.decode_encode
