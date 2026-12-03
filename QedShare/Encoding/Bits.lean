@@ -189,5 +189,14 @@ theorem pack_lt (bs : List UInt8) : ∀ n ∈ pack bs, n < 2048 := group11_lt _
 theorem length_pack (bs : List UInt8) : (pack bs).length = (8 * bs.length + 10) / 11 := by
   rw [pack, length_group11, length_bitsOfBytes]
 
+/-- Unpacking at least as many bytes as were packed gives the packed bytes, then possibly more
+(the padding bits can form one extra byte). -/
+theorem unpack_pack_append (bs : List UInt8) (m : Nat) (hm : bs.length ≤ m) :
+    ∃ extra, unpack m (pack bs) = bs ++ extra := by
+  obtain ⟨pad, hpad⟩ := ungroup11_group11 (bitsOfBytes bs)
+  refine ⟨(bytesOfBits pad).take (m - bs.length), ?_⟩
+  simp only [unpack, pack, hpad, bytesOfBits_bitsOfBytes_append, List.take_append, 
+    List.take_of_length_le hm]
+
 end Bits
 end QedShare

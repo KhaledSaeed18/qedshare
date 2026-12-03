@@ -417,5 +417,31 @@ theorem prefix_unique {u : String} (hu : 4 ≤ u.length) {i j : Nat} (hi : i < w
   apply eq_of_codeN_eq increasing_prefix_codes hi hj
   simp only [codeN, take4_of_prefix hl hpi, take4_of_prefix hl hpj]
 
+/-- Every word is non-empty and made only of the letters `a`–`z` (character codes 97–122),
+checked by `decide`. (Stated with `List.all`: the kernel evaluates `Array.all`, which uses
+well-founded recursion, far more slowly.) -/
+theorem words_lowercase_all :
+    words.toList.all (fun w => !w.toList.isEmpty &&
+      w.toList.all (fun c => decide (97 ≤ c.toNat) && decide (c.toNat ≤ 122))) = true := by
+  decide +kernel
+
+/-- A letter `a`–`z` is not whitespace. -/
+theorem isWhitespace_of_letter {c : Char} (h1 : 97 ≤ c.toNat) (h2 : c.toNat ≤ 122) :
+    c.isWhitespace = false := by
+  have ne : ∀ d : Char, d.toNat < 97 → c ≠ d := fun d hd hcd => by
+    subst hcd; omega
+  simp only [Char.isWhitespace, Bool.or_eq_false_iff, decide_eq_false_iff_not]
+  exact ⟨⟨⟨ne ' ' (by decide), ne '\t' (by decide)⟩, ne '\r' (by decide)⟩, ne '\n' (by decide)⟩
+
+/-- Every word is non-empty and contains no whitespace, so words joined with spaces can be
+split apart again. -/
+theorem words_wellFormed (i : Nat) (hi : i < words.size) :
+    words[i].toList ≠ [] ∧ ∀ c ∈ words[i].toList, c.isWhitespace = false := by
+  have hmem : words[i] ∈ words.toList := Array.mem_toList_iff.mpr (Array.getElem_mem hi)
+  have h := List.all_eq_true.mp words_lowercase_all words[i] hmem
+  simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, List.all_eq_true,
+    decide_eq_true_eq] at h
+  exact ⟨h.1, fun c hc => isWhitespace_of_letter (h.2 c hc).1 (h.2 c hc).2⟩
+
 end Wordlist
 end QedShare
