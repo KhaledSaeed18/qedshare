@@ -3,6 +3,7 @@ import Tests.Tower
 import Tests.Poly
 import Tests.Shamir
 import Tests.Encoding
+import Tests.Amd
 import Tests.Cli
 
 /-!
@@ -19,6 +20,7 @@ def main : IO UInt32 := do
   failures := failures + (← QedShare.Tests.Poly.run)
   failures := failures + (← QedShare.Tests.Shamir.run)
   failures := failures + (← QedShare.Tests.Encoding.run)
+  failures := failures + (← QedShare.Tests.Amd.run)
   failures := failures + (← QedShare.Tests.Cli.run)
   if failures == 0 then
     IO.println "all tests passed"
