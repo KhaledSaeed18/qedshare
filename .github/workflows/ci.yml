@@ -79,12 +79,12 @@ jobs:
           # A mistyped word is rejected.
           if (sed -n 1p words.txt | awk '{$2="zzzz"; print}'; sed -n '2p;3p' words.txt) | $Q combine > /dev/null; then exit 1; fi
           # Forged shares (README "Forged shares"; scripts/forge-share.py). With exactly k shares
-          # the AMD tag refuses a changed secret and a changed index; with k + 1 the consistency
+          # the AMD tag and the share tokens refuse a changed secret and a changed index; with k + 1 the consistency
           # check refuses, with k + 2 the forged share is named, and the genuine shares alone
           # still give back the secret. No error message may contain the secret.
           printf 'send 100 to bob' > fs.txt
           $Q split -k 2 -n 4 --in fs.txt --out-dir fsh
-          grep -q '^qs2-' fsh/share-1.txt
+          grep -q '^qs3-' fsh/share-1.txt
           python3 -I scripts/forge-share.py 2 5 08 < fsh/share-1.txt > forged.txt
           if cat forged.txt fsh/share-2.txt | $Q combine > out.txt 2> err.txt; then exit 1; fi
           grep -q "integrity check failed" err.txt
@@ -97,15 +97,16 @@ jobs:
           grep -q "forged.txt is the odd one out" err.txt
           if grep -q "send" err.txt; then exit 1; fi
           $Q combine fsh/share-2.txt fsh/share-3.txt fsh/share-4.txt | cmp - fs.txt
-          # The documented gap (README "Forged shares"; scripts/cancel-attack.py): forgers with
-          # k - 1 shares and a new index, next to two honest shares, choose the secret. With
-          # k + 1 shares (all four genuine plus the forged one) it is still refused.
+          # The cancel attack (README "Forged shares"; scripts/cancel-attack.py): forgers with
+          # k - 1 shares and a new index, next to two honest shares, made qs2 return their own
+          # secret. The qs3 share tokens refuse it, with exactly k and with k + 1 shares.
           printf 'the real secret!' | $Q split -k 3 -n 5 --out-dir gap
           printf 'attacker chosen!' | $Q split -k 3 -n 3 > own.txt
           cat gap/share-1.txt gap/share-2.txt > mine.txt
           python3 -I scripts/cancel-attack.py mine.txt own.txt 3,4 > cancel.txt
-          cat gap/share-3.txt gap/share-4.txt cancel.txt | $Q combine > out.txt
-          printf 'attacker chosen!' | cmp - out.txt
+          if cat gap/share-3.txt gap/share-4.txt cancel.txt | $Q combine > out.txt 2> err.txt; then exit 1; fi
+          grep -q "integrity check failed" err.txt
+          if grep -q "secret" out.txt; then exit 1; fi
           if cat gap/share-3.txt gap/share-4.txt gap/share-5.txt cancel.txt | $Q combine 2> err.txt; then exit 1; fi
           grep -q "wrong or forged" err.txt
           echo "end-to-end OK"

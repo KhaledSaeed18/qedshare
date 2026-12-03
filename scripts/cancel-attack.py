@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""The gap in the AMD tag with exactly k shares (README, "Forged shares"), used by CI.
+"""The cancel attack on the AMD tag with exactly k shares (README, "Forged shares"), used by CI.
+It beats qs2 shares (the gap of v0.6.0); qs3 shares refuse it with their tokens.
 
   cancel-attack.py MINE OWN HONEST > forged.txt
 
-MINE    file with the forgers' k - 1 genuine qs2 shares of the target split (one per line)
+MINE    file with the forgers' k - 1 genuine shares of the target split (one per line; qs2 or qs3)
 OWN     file with k shares of a split the forgers made themselves, of the secret they want
         (same length as the target secret)
 HONEST  comma-separated indices of the honest shares that will be combined, e.g. 3,4
@@ -18,6 +19,12 @@ with w the Lagrange weights at 0 of the indices H + [z]. With two or more honest
 be picked so that the first sum is 0: E' no longer depends on E. The forged payload y is then
 chosen so that E' is the forgers' own valid encoding E* (rebuilt from OWN), and `combine` returns
 their secret. One honest share cannot be cancelled this way (README).
+
+On qs3 shares the forged share also needs a token: the forgers give it G*(z), the value at z of
+the token polynomial in their own E*. But every honest share's token is G(h) for the dealer's G,
+which E* does not contain, so `combine` refuses (ADR 0010; the theorem in proofs/). A token is a
+polynomial over GF(2^128) evaluated at an index from GF(2^8); multiplying by a GF(2^8) element
+acts on each of the 16 bytes separately, so it is computed byte by byte here.
 """
 import sys
 import zlib
@@ -50,18 +57,22 @@ def basis(xs, i, z):
     return r
 
 
+VERSION = {'qs2': b'\x02', 'qs3': b'\x03'}
+
+
 def parse(line):
-    tag, sid, kk, xx, payload, _ = line.strip().split('-')
-    if tag != 'qs2':
-        sys.exit('not a qs2 hex share')
-    return sid, int(kk, 16), int(xx, 16), bytes.fromhex(payload)
+    parts = line.strip().split('-')
+    if parts[0] not in VERSION or len(parts) != (7 if parts[0] == 'qs3' else 6):
+        sys.exit('not a qs2/qs3 hex share')
+    tag, sid, kk, xx, payload = parts[:5]
+    return sid, int(kk, 16), int(xx, 16), bytes.fromhex(payload), tag
 
 
 def main():
     mine = [parse(l) for l in open(sys.argv[1]) if l.strip()]
     own = [parse(l) for l in open(sys.argv[2]) if l.strip()]
     honest = [int(h) for h in sys.argv[3].split(',')]
-    sid, k = mine[0][0], mine[0][1]
+    sid, k, tag = mine[0][0], mine[0][1], mine[0][4]
     C = [m[2] for m in mine]
     nodes = [0] + C
     n = len(mine[0][3])
@@ -97,8 +108,21 @@ def main():
             known ^= gmul(basis(Z, i, 0), fh)
         y.append(gmul(target[b] ^ known, ginv(wz)))
     payload = bytes(y)
-    check = '%08x' % zlib.crc32(b'\x02' + bytes.fromhex(sid) + bytes([k, z]) + payload)
-    print('-'.join(['qs2', sid, '%02x' % k, '%02x' % z, payload.hex(), check]))
+    token = b''
+    if tag == 'qs3':
+        # E* = s* || G* || x* || t*: the k coefficients of G* (16 bytes each) end 32 bytes from
+        # the end. Token byte b is sum over j of G*_j[b] * z^j in GF(2^8).
+        coeffs = target[n - 32 - 16 * k:n - 32]
+        tok = [0] * 16
+        zj = 1
+        for j in range(k):
+            for b in range(16):
+                tok[b] ^= gmul(coeffs[16 * j + b], zj)
+            zj = gmul(zj, z)
+        token = bytes(tok)
+    check = '%08x' % zlib.crc32(VERSION[tag] + bytes.fromhex(sid) + bytes([k, z]) + payload + token)
+    out = [tag, sid, '%02x' % k, '%02x' % z, payload.hex()] + ([token.hex()] if token else [])
+    print('-'.join(out + [check]))
 
 
 if __name__ == '__main__':
