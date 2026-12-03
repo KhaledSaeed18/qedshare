@@ -51,6 +51,15 @@ def cases : List TestCase :=
     ⟨"secret tag round trip", stripTag (withTag [1, 2, 3]) == some [1, 2, 3]⟩,
     ⟨"secret tag detects a changed byte", stripTag ((withTag [1, 2, 3]).set 0 9) == none⟩,
     ⟨"secret tag on empty secret", stripTag (withTag []) == some []⟩,
+    ⟨"bits: [ff, ff] packs to [2047, 1984] (11 ones, then 5 ones + 6 zero bits)",
+      Bits.pack [0xFF, 0xFF] == [2047, 1984]⟩,
+    ⟨"bits: [00, 01] packs to [0, 64]", Bits.pack [0x00, 0x01] == [0, 64]⟩,
+    ⟨"bits: empty packs to no words", Bits.pack [] == []⟩,
+    ⟨"bits: round trip and word count for lengths 0..80",
+      (List.range 81).all fun n =>
+        let bs := (randBytes (n.toUInt32 + 900) n).1
+        let ws := Bits.pack bs
+        Bits.unpack n ws == bs && ws.length == (8 * n + 10) / 11 && ws.all (· < 2048)⟩,
     ⟨"wordlist: first, last and a middle word",
       Wordlist.words[0]! == "abandon" && Wordlist.words[2047]! == "zoo" &&
         Wordlist.words[1024]! == "length"⟩,

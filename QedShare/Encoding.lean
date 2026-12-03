@@ -3,6 +3,7 @@ import QedShare.Encoding.Hex
 import QedShare.Encoding.Tag
 import QedShare.Encoding.Format
 import QedShare.Encoding.Wordlist
+import QedShare.Encoding.Bits
 
 /-!
 # Encoding layer
