@@ -39,6 +39,7 @@ jobs:
           set -euo pipefail
           Q=.lake/build/bin/qedshare
           head -c 200 /dev/urandom > secret.bin
+          head -c 32 /dev/urandom > secret-small.bin
           $Q split --threshold 3 --shares 5 < secret.bin > shares.txt
           test "$(wc -l < shares.txt)" -eq 5
           sed -n '1p;3p;5p' shares.txt | $Q combine > out1.bin
@@ -58,6 +59,14 @@ jobs:
           head -c 1048576 /dev/urandom > big.bin
           $Q split -k 2 -n 3 --in big.bin > big-shares.txt
           sed -n '3p;1p' big-shares.txt | $Q combine | cmp - big.bin
+          # Word shares: round trip, mixed with hex, and convert in both directions.
+          $Q split -k 3 -n 5 --words < secret-small.bin > words.txt
+          sed -n '5p;1p;3p' words.txt | $Q combine | cmp - secret-small.bin
+          $Q convert --hex < words.txt > hex.txt
+          (sed -n 2p hex.txt; sed -n 4p words.txt; sed -n 5p hex.txt) | $Q combine | cmp - secret-small.bin
+          $Q convert --words < hex.txt | cmp - words.txt
+          # A mistyped word is rejected.
+          if (sed -n 1p words.txt | awk '{$2="zzzz"; print}'; sed -n '2p;3p' words.txt) | $Q combine > /dev/null; then exit 1; fi
           echo "end-to-end OK"
 
   proofs:
