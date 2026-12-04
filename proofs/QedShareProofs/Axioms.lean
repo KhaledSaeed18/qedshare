@@ -13,6 +13,7 @@ import QedShareProofs.Cli
 import QedShareCli.Fast
 import QedShareCli.FastCombine
 import QedShareCli.FastInfo
+import QedShareCli.LineSpec
 
 /-!
 # Axiom audit
@@ -165,6 +166,8 @@ theorems about the readable definitions hold for the compiled code only because 
 #audit_axioms QedShare.Cli.decodePackedForm_eq
 #audit_axioms QedShare.Cli.decodePacked_eq
 #audit_axioms QedShare.Cli.decodeBytes_eq
+#audit_axioms QedShare.Cli.cutLines_eq
+#audit_axioms QedShare.Cli.lineRanges_eq
 #audit_axioms QedShare.Cli.oddOneOutPacked_eq
 #audit_axioms QedShare.Cli.recoverSecretBytes_eq
 #audit_axioms QedShare.Cli.verifySharesBytes_eq

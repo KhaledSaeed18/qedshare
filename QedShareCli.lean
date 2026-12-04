@@ -1,6 +1,7 @@
 import QedShareCli.Args
 import QedShareCli.Pipeline
 import QedShareCli.LineCut
+import QedShareCli.LineSpec
 import QedShareCli.Fast
 import QedShareCli.Main
 import QedShareCli.Facts
