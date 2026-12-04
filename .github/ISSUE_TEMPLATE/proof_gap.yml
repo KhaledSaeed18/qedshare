@@ -28,4 +28,4 @@ body:
     id: commit
     attributes:
       label: Commit or version
-      placeholder: v0.17.0, or a commit hash
+      placeholder: v0.18.0, or a commit hash

@@ -6,6 +6,8 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-04
+
 ### Added
 - Format stability promise (README, "Format stability"): the `qs3` format is frozen. Every
   later version reads `qs3` shares, hex and words, written by any release since v0.7.0, and a
@@ -423,7 +425,8 @@ First release.
   `perfect_secrecy` and `perfect_secrecy_card` (perfect secrecy), rejection of bad input, and the
   share encoding round trip. Axiom audit in CI.
 
-[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.14.0...v0.15.0
