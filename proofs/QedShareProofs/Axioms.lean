@@ -11,6 +11,7 @@ import QedShareProofs.TokenEndToEnd
 import QedShareProofs.AnyOrder
 import QedShareProofs.Cli
 import QedShareCli.Fast
+import QedShareCli.FastCombine
 
 /-!
 # Axiom audit
@@ -153,3 +154,5 @@ theorems about the readable definitions hold for the compiled code only because 
 #audit_axioms QedShare.Cli.makeSharesBytes_eq
 #audit_axioms QedShare.Cli.recoverSecret_makeShares
 #audit_axioms QedShare.Cli.recoverSecret_ok
+#audit_axioms QedShare.Cli.recoverSecretBytes_eq
+#audit_axioms QedShare.Cli.verifySharesBytes_eq
