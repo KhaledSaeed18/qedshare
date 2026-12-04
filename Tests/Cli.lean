@@ -313,7 +313,9 @@ def cases : List TestCase :=
         sharesA[0]! ++ "-00", (sharesA[0]!.take 30).toString, damage sharesA[1]! 30,
         damage sharesA[1]! 2, damage sharesA[1]! 5, damageToken sharesC[0]!,
         sharesA[0]!.replace "qs3" "qs2", sharesC1[0]!.replace "qs1" "qs3",
-        sharesA[0]! ++ "\n" ++ sharesA[1]!, wordsA[0]! ++ " zzzz", sharesA[0]!.replace "-" " "] :
+        sharesA[0]! ++ "\n" ++ sharesA[1]!, wordsA[0]! ++ " zzzz", sharesA[0]!.replace "-" " ",
+        damage sharesA[0]! (sharesA[0]!.length - 1), " \t" ++ damage sharesC[1]! 25 ++ "\r\n",
+        "\n" ++ damage sharesC1[0]! 21, damage sharesC2[0]! 22 ++ " "] :
           List String).all (fastDecodeAgrees · false)⟩,
     ⟨"fast combine path = recoverSecret: hex, words, mixed, more than k shares, old formats",
       fastCombineAgrees [("a", sharesA[2]!), ("b", sharesA[0]!)] &&

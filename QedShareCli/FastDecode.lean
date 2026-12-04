@@ -8,15 +8,16 @@ of characters and bytes, 24 bytes of memory per element, several times over. For
 1 MiB secret (2 MiB of hex) that is well over 100 MB while one share is read.
 
 `decodePacked` reads a hex share from its UTF-8 bytes without any such list. It does not repeat
-the steps of `decodeShare` one by one. It reads a candidate record from the bytes at the
-positions the format gives (`parsePacked`, about which nothing needs to be proven), writes that
-record back as bytes (`encodePacked`), and accepts the candidate only if the input is exactly
-those bytes, followed by whitespace. Then the input is the share text `split` would write for
-that record, and `decodeShare_encodeRecord` says `decodeShare` reads it as that record.
+the steps of `decodeShare` one by one. It reads a candidate record and a checksum from the bytes
+at the positions the format gives (`parsePacked`, about which nothing needs to be proven), writes
+them back as bytes (`encodePacked`), and uses the candidate only if the input is exactly those
+bytes, with whitespace before and after. Then the input is the share text of that record with
+that checksum, and `decodeShare_encodeCharsCrc` says what `decodeShare` does with it: it returns
+the record if the checksum is the record's, and the checksum error otherwise.
 
-Anything else (word shares, upper-case hex, leading whitespace, a damaged share, text that is no
-share) goes to `decodeShare` itself. `decodePacked_eq` proves that both branches return exactly
-what `decodeShare` returns, packed.
+Anything else (word shares, upper-case hex, text that is not laid out as a share) goes to
+`decodeShare` itself. `decodePacked_eq` proves that both branches return exactly what
+`decodeShare` returns, packed.
 -/
 
 namespace QedShare.Cli
@@ -44,8 +45,17 @@ def checksumPacked (p : PackedRecord) : UInt32 :=
   let st := crcInto p.payload p.payload.size 0 (pre.foldl Crc32.updateByte 0xFFFFFFFF)
   ((p.token.map (·.val)).foldl Crc32.updateByte st) ^^^ 0xFFFFFFFF
 
-/-- The UTF-8 bytes of the hex share text of a packed record (`encodePacked_eq`). -/
-def encodePacked (p : PackedRecord) : ByteArray :=
+/-- The hex share text of a record, with `crc` in the checksum field. With the record's own
+checksum this is `encodeChars` (`encodeCharsCrc_checksum`); with another one it is a share whose
+checksum does not match. -/
+def encodeCharsCrc (r : ShareRecord) (crc : UInt32) : List Char :=
+  tag r.fmt ++ '-' :: Hex.encode (Crc32.toBytes r.setId) ++ '-' :: Hex.encode [r.k] ++
+    '-' :: Hex.encode [r.share.x.val] ++ '-' :: Hex.encode (r.share.ys.map (·.val)) ++
+    tokenField r ++ '-' :: Hex.encode (Crc32.toBytes crc)
+
+/-- The UTF-8 bytes of the hex share text of a packed record with `crc` in the checksum field
+(`encodePacked_eq`). -/
+def encodePacked (p : PackedRecord) (crc : UInt32) : ByteArray :=
   let head : List Char := tag p.fmt ++ '-' :: Hex.encode (Crc32.toBytes p.setId) ++
     '-' :: Hex.encode [p.k] ++ '-' :: Hex.encode [p.x.val] ++ ['-']
   -- The token field, as `tokenField` writes it (without building the record, whose payload
@@ -53,7 +63,7 @@ def encodePacked (p : PackedRecord) : ByteArray :=
   let tok : List Char := match p.fmt with
     | .v3 => '-' :: Hex.encode (p.token.map (·.val))
     | _ => []
-  let tail : List Char := tok ++ '-' :: Hex.encode (Crc32.toBytes (checksumPacked p))
+  let tail : List Char := tok ++ '-' :: Hex.encode (Crc32.toBytes crc)
   hexInto p.payload p.payload.size 0 (head.map Char.toUInt8).toByteArray ++
     (tail.map Char.toUInt8).toByteArray
 
@@ -72,39 +82,48 @@ def unhexInto (bs : ByteArray) : Nat → Nat → ByteArray → ByteArray × Nat
     | some b => unhexInto bs n (i + 2) (acc.push b)
     | none => (acc, i)
 
-/-- A candidate record, read from the positions a hex share has its fields at:
-`qsN-<8>-<2>-<2>-<payload>[-<32>]-<8>`. This only has to be right for well-formed shares:
-`decodePacked` checks the candidate against the input before using it. -/
-def parsePacked (bs : ByteArray) : Option PackedRecord := do
-  let fmt ← match bs.get! 2 with
+/-- A candidate record and checksum, read from the positions a hex share starting at byte `o`
+has its fields at: `qsN-<8>-<2>-<2>-<payload>[-<32>]-<8>`. This only has to be right for
+well-formed shares: `decodePacked` checks the candidate against the input before using it. -/
+def parsePacked (bs : ByteArray) (o : Nat) : Option (PackedRecord × UInt32) := do
+  let fmt ← match bs.get! (o + 2) with
     | 49 => some Fmt.v1
     | 50 => some Fmt.v2
     | 51 => some Fmt.v3
     | _ => none
-  let setId ← fromBytes4 (← [4, 6, 8, 10].mapM (hexAt bs))
-  let k ← hexAt bs 13
-  let x ← hexAt bs 16
-  let (payload, i) := unhexInto bs (bs.size / 2) 19 (ByteArray.emptyWithCapacity (bs.size / 2))
+  let setId ← fromBytes4 (← [4, 6, 8, 10].mapM fun t => hexAt bs (o + t))
+  let k ← hexAt bs (o + 13)
+  let x ← hexAt bs (o + 16)
+  let (payload, i) := unhexInto bs (bs.size / 2) (o + 19) (ByteArray.emptyWithCapacity (bs.size / 2))
   let token ← match fmt with
     | .v3 => (List.range 16).mapM fun t => hexAt bs (i + 1 + 2 * t)
     | _ => some []
-  pure ⟨setId, k, ⟨x⟩, fmt, token.map GF256.mk, payload⟩
+  let j := match fmt with
+    | .v3 => i + 34
+    | _ => i + 1
+  let crc ← fromBytes4 (← [0, 2, 4, 6].mapM fun t => hexAt bs (j + t))
+  pure (⟨setId, k, ⟨x⟩, fmt, token.map GF256.mk, payload⟩, crc)
 
 /-- Space, tab, carriage return or line feed: the bytes of the characters `trimWs` removes. -/
 def isWsByte (b : UInt8) : Bool := b == 32 || b == 9 || b == 13 || b == 10
 
-/-- Read one share, hex or words, into a packed record. A hex share as `split` writes it
-(possibly followed by whitespace) is read from its bytes; everything else by `decodeShare`.
-Returns exactly what `decodeShare` returns, packed (`decodePacked_eq`). -/
+/-- Read one share, hex or words, into a packed record. Text laid out as a hex share, with
+whitespace around it, is read from its bytes (also when its checksum does not match);
+everything else by `decodeShare`. Returns exactly what `decodeShare` returns, packed
+(`decodePacked_eq`). -/
 def decodePacked (label : String) (s : String) : Except String PackedRecord :=
   let bs := s.toUTF8
-  match parsePacked bs with
-  | some p =>
-    let enc := encodePacked p
-    let rest := bs.extract enc.size bs.size
+  let o := skipWs bs bs.size 0
+  match parsePacked bs o with
+  | some (p, crc) =>
+    let pre := bs.extract 0 o
+    let enc := encodePacked p crc
+    let rest := bs.extract (o + enc.size) bs.size
     if p.token.length = tokenLen p.fmt ∧ p.payload.size ≤ maxSecretBytes + tagBytes .v3 255 ∧
-        bs = enc ++ rest ∧ rest.data.toList.all isWsByte = true then
-      .ok p
+        bs = pre ++ enc ++ rest ∧ pre.data.toList.all isWsByte = true ∧
+        rest.data.toList.all isWsByte = true then
+      if checksumPacked p = crc then .ok p
+      else .error s!"{label}: {describeDecodeError .badChecksum}"
     else (decodeShare label s).map packRecord
   | none => (decodeShare label s).map packRecord
 
@@ -179,8 +198,9 @@ theorem hexEncode_ascii (bs : List UInt8) : ∀ c ∈ Hex.encode bs, c.val.toNat
     · exact digit_ascii _
     · exact ih c hc
 
-/-- A hex share is ASCII. -/
-theorem hex_ascii (r : ShareRecord) : ∀ c ∈ encodeChars r, c.val.toNat ≤ 0x7f := by
+/-- A hex share is ASCII, whatever its checksum field. -/
+theorem hex_ascii (r : ShareRecord) (crc : UInt32) :
+    ∀ c ∈ encodeCharsCrc r crc, c.val.toNat ≤ 0x7f := by
   intro c hc
   have htag : ∀ c ∈ tag r.fmt, c.val.toNat ≤ 0x7f := by
     cases r.fmt <;> decide
@@ -192,7 +212,7 @@ theorem hex_ascii (r : ShareRecord) : ∀ c ∈ encodeChars r, c.val.toNat ≤ 0
       · decide
       · exact hexEncode_ascii _ c hc
     · simp
-  simp only [encodeChars, List.mem_append, List.mem_cons] at hc
+  simp only [encodeCharsCrc, List.mem_append, List.mem_cons] at hc
   rcases hc with ((((((h | rfl | h) | rfl | h) | rfl | h) | rfl | h) | h) | rfl | h)
   all_goals first
     | exact htag c h
@@ -200,14 +220,104 @@ theorem hex_ascii (r : ShareRecord) : ∀ c ∈ encodeChars r, c.val.toNat ≤ 0
     | exact hexEncode_ascii _ c h
     | decide
 
-/-- `encodePacked` is the UTF-8 encoding of the record's hex share text. -/
-theorem encodePacked_eq (p : PackedRecord) :
-    encodePacked p = (encodeChars p.record).utf8Encode := by
-  rw [utf8Encode_ascii _ (hex_ascii _)]
-  simp only [encodePacked, hexInto_eq, map_get!_range, checksumPacked_eq, ← List.toByteArray_append,
+/-- A hex share contains no whitespace, whatever its checksum field. -/
+theorem hexCrc_not_ws (r : ShareRecord) (crc : UInt32) :
+    ∀ c ∈ encodeCharsCrc r crc, c.isWhitespace = false := by
+  intro c hc
+  have htag : ∀ c ∈ tag r.fmt, c.isWhitespace = false := by
+    cases r.fmt <;> decide
+  have htok : ∀ c ∈ tokenField r, c.isWhitespace = false := by
+    unfold tokenField
+    split
+    · intro c hc
+      rcases List.mem_cons.mp hc with rfl | hc
+      · decide
+      · exact hexEncode_not_ws _ c hc
+    · simp
+  simp only [encodeCharsCrc, List.mem_append, List.mem_cons] at hc
+  rcases hc with ((((((h | rfl | h) | rfl | h) | rfl | h) | rfl | h) | h) | rfl | h)
+  all_goals first
+    | exact htag c h
+    | exact htok c h
+    | exact hexEncode_not_ws _ c h
+    | decide
+
+/-- A hex share has at most `61 + 2·(payload bytes)` characters, whatever its checksum field. -/
+theorem length_hexCrc_le (r : ShareRecord) (crc : UInt32) (h : r.token.length = tokenLen r.fmt) :
+    (encodeCharsCrc r crc).length ≤ 61 + 2 * r.share.ys.length := by
+  obtain ⟨setId, k, ⟨x, ys⟩, f, tok⟩ := r
+  cases f <;>
+    simp_all [encodeCharsCrc, tag, tokenField, tokenLen, length_hexEncode, Crc32.toBytes]
+  all_goals omega
+
+/-- With the record's own checksum, `encodeCharsCrc` is `encodeChars`. -/
+theorem encodeCharsCrc_checksum (r : ShareRecord) : encodeCharsCrc r (checksum r) = encodeChars r :=
+  rfl
+
+/-- Decoding share text with `crc` in the checksum field gives the record if `crc` is the
+record's checksum, and the checksum error otherwise. -/
+theorem decodeChars_encodeCharsCrc (r : ShareRecord) (crc : UInt32)
+    (h : r.token.length = tokenLen r.fmt) :
+    decodeChars (encodeCharsCrc r crc)
+      = if checksum r = crc then .ok r else .error .badChecksum := by
+  obtain ⟨setId, k, ⟨⟨x⟩, ys⟩, f, tok⟩ := r
+  have hd := Hex.dash_not_mem_encode
+  have htag := dash_not_mem_tag f
+  cases f with
+  | v3 =>
+    simp only [encodeCharsCrc, tokenField, decodeChars, List.append_assoc, List.cons_append]
+    rw [splitDash_append _ _ htag, splitDash_append _ _ (hd _), splitDash_append _ _ (hd _),
+      splitDash_append _ _ (hd _), splitDash_append _ _ (hd _), splitDash_append _ _ (hd _),
+      splitDash_of_not_mem _ (hd _)]
+    simp only [tokenLen] at h
+    simp [fmtOfTag_tag, decodeFields, Hex.decode_encode, fromBytes4_toBytes, List.map_map,
+      Function.comp_def, h, tokenLen]
+  | v1 | v2 =>
+    simp only [tokenLen, List.length_eq_zero_iff] at h
+    subst h
+    simp only [encodeCharsCrc, tokenField, decodeChars, List.append_assoc, List.cons_append,
+      List.nil_append]
+    rw [splitDash_append _ _ htag, splitDash_append _ _ (hd _), splitDash_append _ _ (hd _),
+      splitDash_append _ _ (hd _), splitDash_append _ _ (hd _), splitDash_of_not_mem _ (hd _)]
+    simp [fmtOfTag_tag, decodeFields, Hex.decode_encode, fromBytes4_toBytes, List.map_map,
+      Function.comp_def, tokenLen, Hex.decode]
+
+/-- **What the CLI's reader does with share text.** Share text of a record with `crc` in the
+checksum field is read by `decodeShare` as that record if `crc` is the record's checksum, and
+refused with the checksum error otherwise. (`decodeShare_encodeRecord` is the first case.) -/
+theorem decodeShare_encodeCharsCrc (label : String) (r : ShareRecord) (crc : UInt32)
+    (htok : r.token.length = tokenLen r.fmt)
+    (hmax : r.share.ys.length ≤ maxSecretBytes + tagBytes .v3 255) :
+    decodeShare label (String.ofList (encodeCharsCrc r crc))
+      = if checksum r = crc then .ok r
+        else .error s!"{label}: {describeDecodeError .badChecksum}" := by
+  have hns := hexCrc_not_ws r crc
+  have hdash : '-' ∈ encodeCharsCrc r crc := by simp [encodeCharsCrc]
+  have hl := length_hexCrc_le r crc htok
+  simp only [decodeShare, trimWs_of_not_ws _ hns, looksHex, String.toList_ofList,
+    String.length_ofList]
+  have hany : (encodeCharsCrc r crc).any Char.isWhitespace = false := by
+    rw [List.any_eq_false]; intro c hc; simp [hns c hc]
+  rw [List.contains_iff_mem.mpr hdash, hany]
+  simp only [Bool.not_false, Bool.and_self, ite_true]
+  have hc : ¬ ((encodeCharsCrc r crc).length > maxShareChars) := by
+    simp only [maxShareChars]; omega
+  simp only [hc, ↓reduceIte]
+  rw [show Encoding.decode (String.ofList (encodeCharsCrc r crc))
+      = (if checksum r = crc then .ok r else .error .badChecksum) by
+    simp only [Encoding.decode, String.toList_ofList, decodeChars_encodeCharsCrc r crc htok]]
+  by_cases hcrc : checksum r = crc
+  · simp only [hcrc, ↓reduceIte]; rfl
+  · simp only [hcrc, ↓reduceIte]; rfl
+
+/-- `encodePacked` is the UTF-8 encoding of the record's hex share text with that checksum. -/
+theorem encodePacked_eq (p : PackedRecord) (crc : UInt32) :
+    encodePacked p crc = (encodeCharsCrc p.record crc).utf8Encode := by
+  rw [utf8Encode_ascii _ (hex_ascii _ _)]
+  simp only [encodePacked, hexInto_eq, map_get!_range, ← List.toByteArray_append,
     ← map_toUInt8_hexEncode, ← List.map_append]
   congr 2
-  simp [encodeChars, PackedRecord.record, PackedRecord.share, PackedRecord.ys, List.map_map,
+  simp [encodeCharsCrc, PackedRecord.record, PackedRecord.share, PackedRecord.ys, List.map_map,
     Function.comp_def]
   unfold tokenField
   cases p.fmt <;> rfl
@@ -233,11 +343,13 @@ theorem utf8Encode_wsChar (bs : List UInt8) (h : bs.all isWsByte = true) :
     rw [List.map_cons, List.flatMap_cons, (wsChar_spec b h.1).1, ih h.2]
     rfl
 
-/-- `trimWs` removes whitespace after non-empty text that contains none. -/
-theorem trimWs_append_ws (l post : List Char) (hne : l ≠ [])
-    (h : ∀ c ∈ l, c.isWhitespace = false) (hp : ∀ c ∈ post, c.isWhitespace = true) :
-    trimWs (String.ofList (l ++ post)) = String.ofList l := by
-  have h1 : (l ++ post).dropWhile Char.isWhitespace = l ++ post := by
+/-- `trimWs` removes whitespace around non-empty text that contains none. -/
+theorem trimWs_ws_append_ws (pre l post : List Char) (hne : l ≠ [])
+    (h : ∀ c ∈ l, c.isWhitespace = false) (hpre : ∀ c ∈ pre, c.isWhitespace = true)
+    (hp : ∀ c ∈ post, c.isWhitespace = true) :
+    trimWs (String.ofList (pre ++ l ++ post)) = String.ofList l := by
+  have h1 : (pre ++ l ++ post).dropWhile Char.isWhitespace = l ++ post := by
+    rw [List.append_assoc, List.dropWhile_append_of_pos (by simpa using hpre)]
     cases l with
     | nil => exact absurd rfl hne
     | cons a l => simp [h a (by simp)]
@@ -255,31 +367,37 @@ theorem decodePacked_eq (label s : String) :
   simp only []
   split
   case h_2 => rfl
-  rename_i p _
+  rename_i p crc _
   split
   case isFalse => rfl
   rename_i h
-  obtain ⟨htok, hmax, hbs, hws⟩ := h
-  -- The input is the share text of `p.record`, followed by whitespace.
-  have hs : s = String.ofList (encodeChars p.record ++
-      ((s.toUTF8.extract (encodePacked p).size s.toUTF8.size).data.toList.map wsChar)) := by
+  obtain ⟨htok, hmax, hbs, hpre, hws⟩ := h
+  generalize hpreDef : (s.toUTF8.extract 0 (skipWs s.toUTF8 s.toUTF8.size 0)) = pre at hbs hpre
+  generalize hrestDef : (s.toUTF8.extract (skipWs s.toUTF8 s.toUTF8.size 0 +
+    (encodePacked p crc).size) s.toUTF8.size) = rest at hbs hws
+  -- The input is the share text of `p.record` with checksum `crc`, with whitespace around it.
+  have hs : s = String.ofList (pre.data.toList.map wsChar ++ encodeCharsCrc p.record crc ++
+      rest.data.toList.map wsChar) := by
     apply String.toByteArray_inj.mp
-    rw [String.toByteArray_ofList, List.utf8Encode_append, utf8Encode_wsChar _ hws,
-      ← encodePacked_eq]
-    rw [toByteArray_toList]
+    rw [String.toByteArray_ofList, List.utf8Encode_append, List.utf8Encode_append,
+      utf8Encode_wsChar _ hws, utf8Encode_wsChar _ hpre, ← encodePacked_eq, toByteArray_toList,
+      toByteArray_toList]
     exact hbs
-  have hns := hex_not_ws p.record
-  have htrim : trimWs s = Encoding.encode p.record := by
-    rw [hs, Encoding.encode]
-    exact trimWs_append_ws _ _ (by simp [encodeChars]) hns (by
-      intro c hc
-      obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hc
-      exact (wsChar_spec b (List.all_eq_true.mp hws b hb)).2)
-  have hdec : decodeShare label s = decodeShare label (Encoding.encode p.record) := by
-    simp only [decodeShare, htrim, Encoding.encode, trimWs_of_not_ws _ hns]
-  have hok := decodeShare_encodeRecord label .hex p.record htok
-    (by simpa [PackedRecord.record, PackedRecord.share, PackedRecord.ys] using hmax) (by simp)
-  rw [hdec, show Encoding.encode p.record = encodeRecord .hex p.record from rfl, hok]
-  simp [Except.map, packRecord_record]
+  have hns := hexCrc_not_ws p.record crc
+  have hwsOf : ∀ a : ByteArray, a.data.toList.all isWsByte = true →
+      ∀ c ∈ a.data.toList.map wsChar, c.isWhitespace = true := by
+    intro a ha c hc
+    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hc
+    exact (wsChar_spec b (List.all_eq_true.mp ha b hb)).2
+  have htrim : trimWs s = String.ofList (encodeCharsCrc p.record crc) := by
+    rw [hs]
+    exact trimWs_ws_append_ws _ _ _ (by simp [encodeCharsCrc]) hns (hwsOf _ hpre) (hwsOf _ hws)
+  have hdec : decodeShare label s
+      = decodeShare label (String.ofList (encodeCharsCrc p.record crc)) := by
+    simp only [decodeShare, htrim, trimWs_of_not_ws _ hns]
+  rw [hdec, decodeShare_encodeCharsCrc label p.record crc htok
+    (by simpa [PackedRecord.record, PackedRecord.share, PackedRecord.ys] using hmax),
+    checksumPacked_eq]
+  split <;> simp [Except.map, packRecord_record]
 
 end QedShare.Cli
