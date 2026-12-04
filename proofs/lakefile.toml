@@ -1,7 +1,7 @@
 # Separate package for proofs that need Mathlib (README, "Design").
 # The root package `qedshare` never depends on Mathlib; this package depends on both.
 name = "qedshareProofs"
-version = "0.10.0"
+version = "0.11.0"
 defaultTargets = ["QedShareProofs"]
 
 [[require]]
