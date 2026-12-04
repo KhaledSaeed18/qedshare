@@ -1,5 +1,5 @@
 name = "qedshare"
-version = "0.13.0"
+version = "0.14.0"
 description = "Formally verified Shamir's Secret Sharing CLI over GF(2^8)"
 keywords = ["cryptography", "secret-sharing", "shamir", "verification"]
 license = "Apache-2.0"

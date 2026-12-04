@@ -6,6 +6,8 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-04
+
 ### Added
 - `Cli.decodeUtf8_eq`: a reader for share text with characters outside ASCII that works on the
   bytes returns exactly what `decodeShare` returns. In hex text each such character is replaced
@@ -356,7 +358,8 @@ First release.
   `perfect_secrecy` and `perfect_secrecy_card` (perfect secrecy), rejection of bad input, and the
   share encoding round trip. Axiom audit in CI.
 
-[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.10.0...v0.11.0
