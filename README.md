@@ -72,6 +72,10 @@ exact code the executable runs, not just tests.
   AMD tag over the rebuilt secret. Error messages never contain secret bytes.
 - **Audited axioms.** Every headline theorem's axioms are printed and checked in CI; anything
   outside the trusted base (a `sorry`, `native_decide`, a stray `axiom`) fails the build.
+- **A frozen share format.** Every later version reads the `qs3` shares written today; a change
+  to the format gets a new tag ([Format stability](#format-stability)).
+- **Ready-made binaries.** Each release has `qedshare` for Linux and macOS, built by CI from
+  the tag, with a SHA-256 file and a build provenance attestation.
 
 ## Quick start
 
@@ -731,6 +735,11 @@ and `docbuild/`). On every push and pull request, CI:
 
 A push to `main` that changes the sources or `docbuild/` also rebuilds the API docs and publishes
 them to GitHub Pages.
+
+Publishing a release starts [`release.yml`](.github/workflows/release.yml): it builds the tag
+with `--wfail`, runs the tests and a round trip with the new binary, and attaches one archive
+each for `x86_64-linux`, `aarch64-linux` and `aarch64-macos` to the release, with its SHA-256
+file and a build provenance attestation (`gh attestation verify`).
 
 ## Prior work
 
