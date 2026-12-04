@@ -188,7 +188,7 @@ writing a set of shares fails halfway, the files already written are removed.
 |-------|-------|
 | Threshold and share count | `2 ≤ k ≤ n ≤ 255` |
 | Secret size | up to **1 MiB** (a 1 MiB split, or combine from `k` shares, takes well under a second for small `k`; each extra share adds about a third of a second) |
-| Memory for a 1 MiB secret | `split`: about 200 MB, plus 2 MB per share written (300 MB for `k = 20`, `n = 30`). `combine` and `verify`: about 20 MB, plus 1 MB per share given (23 MB for 2 shares, 40 MB for 20, 51 MB for 30; 51 MB for 20 shares in one file or on stdin). `info`: 15 MB for 30 shares. `convert`: about 10 MB, plus 2.3 MB per share (it holds its output, and nothing else, until every share is read, so that nothing is printed if one is refused). Text that is not a good share (damaged, cut short, upper case, several long fields, characters outside ASCII) is read from its bytes like a good one (under 30 MB). Small secrets (keys, passwords) need a few MB |
+| Memory for a 1 MiB secret | `split`: about 200 MB, plus 2 MB per share written (300 MB for `k = 20`, `n = 30`). `combine` and `verify`: about 12 MB, plus 1.4 MB per share given (14 MB for 2 shares, 41 MB for 20, 52 MB for 30), the same for separate files, one file with a share per line, and stdin. `info`: 14 MB for 30 shares. `convert` of shares in files: 14 MB for any number of shares (it reads the files twice: once to check every share, once to print them); of shares on stdin: about 10 MB, plus 2.3 MB per share (it holds its output until every share is read, so that nothing is printed if one is refused). Text that is not a good share (damaged, cut short, upper case, several long fields, characters outside ASCII) is read from its bytes like a good one (under 30 MB). Small secrets (keys, passwords) need a few MB |
 | Secret size for word shares | up to **223 − 16k bytes** for threshold `k` (191 for `k = 2`, 175 for `k = 3`, 15 for `k = 13`); none for `k ≥ 14`, use hex. Old `qs2` word shares: 223, `qs1`: 251 |
 | Exit codes | `0` success · `1` error (unreadable input, rejected shares) · `2` bad usage (unknown command or option, an option given twice, `k` or `n` missing, not a number or out of range) |
 
@@ -620,13 +620,16 @@ flowchart LR
   core still works on lists, so no core theorem changed.
 
   The executable reads one file at a time and keeps only the share read from it, not its text.
-  Stdin, and a large file with one hex share per line, are cut into lines as they are read, so
-  the input is never held as a whole; shares are decoded from their bytes (`decodeBytes_eq`),
-  without building a string. The cutter is proven to return the numbered non-blank lines of
-  the whole text for any way the input arrives in chunks (`cutLines_eq`), and the ranges used
-  on a file held as a whole are proven to be cut at the same line feeds (`lineRanges_eq`). The
-  loop that reads the chunks, and the choice between "one share per file" and "one share per
-  line", are part of the IO shell and are tested.
+  Stdin and regular files are cut into lines as they are read, so the input is never held as a
+  whole; shares are decoded from their bytes (`decodeBytes_eq`), without building a string. A
+  file is looked at line by line first, to see whether it is one share or one share per line,
+  and then read line by line again. Only a word share wrapped over several lines, and input
+  that can be read just once (a pipe given as a file), are read as a whole. The cutter is
+  proven to return the numbered non-blank lines of the whole text for any way the input
+  arrives in chunks (`cutLines_eq`), and the ranges used on a file held as a whole are proven
+  to be cut at the same line feeds (`lineRanges_eq`). The loop that reads the chunks, and the
+  choice between "one share per file" and "one share per line", are part of the IO shell and
+  are tested.
 - **`GF256` is its own type** wrapping `UInt8`, so byte arithmetic (`+` mod 256) can never be used
   by mistake where field arithmetic (XOR) was meant.
 - **Mathlib only in `proofs/`.** Building or using the CLI never downloads Mathlib. `proofs/`

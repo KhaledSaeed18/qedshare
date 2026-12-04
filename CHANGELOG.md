@@ -6,6 +6,27 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **`convert` no longer holds its output for shares in files.** It reads the files twice: once
+  to check that every share converts, once to print each converted share as it is made. For 20
+  shares of a 1 MiB secret it went from 56 MB to 14 MB (and takes twice as long). Nothing is
+  printed if a share is refused, as before.
+- **Every regular file is read line by line**, whatever is in it. A file with lines that are
+  not shares among megabyte shares went from 94 MB to 18 MB; a file of a million blank lines
+  from 82 MB to 10 MB.
+- The bytes kept for a long line get room for a whole share at once. `combine` of 20 shares of
+  a 1 MiB secret on stdin or in one file went from 51 MB to 41 MB.
+
+### Known limits
+- `convert` of shares on stdin, or in something that can be read only once, holds its output
+  until every share is read: about 2.3 MB per share of a 1 MiB secret.
+- If a file changes between the two passes of `convert` and a share in it no longer converts,
+  the shares before it have already been printed when the error is reported.
+- A word share wrapped over several lines, and a file that is not a regular file, are read as a
+  whole. That costs memory only for a file with a very large number of lines.
+- The loop that reads the input in chunks, and the choice between one share per file and one
+  share per line, are tested, not proven.
+
 ## [0.14.0] - 2026-12-04
 
 ### Added
