@@ -124,7 +124,7 @@ jobs:
           $Q convert --hex big-shares.txt | cmp - big-shares.txt
           $Q info big-shares.txt | grep -q "3 different shares of set [0-9a-f]\{8\}: enough to rebuild"
           # A share that is cut short, in upper case, or damaged is refused or read the same way.
-          sed -n 1p big-shares.txt | head -c 1000000 > cut.txt
+          head -c 1000000 big-shares.txt > cut.txt
           refused /dev/null $Q combine cut.txt big-shares.txt
           grep -q "cut.txt: not a qedshare share" err.txt
           (sed -n 1p big-shares.txt | tr 'a-f' 'A-F'; sed -n 2p big-shares.txt) | $Q combine | cmp - big.bin
