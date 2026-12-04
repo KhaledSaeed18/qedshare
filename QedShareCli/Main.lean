@@ -321,8 +321,8 @@ def allRegularFiles (files : List String) : IO Bool :=
 Shares in regular files are read twice: once to check that every one converts, and once more to
 print each converted share as soon as it is made, so that no output is held. (If a file changes
 between the two, the second pass stops with the error, after the shares before it.) Shares on
-stdin, or in something that can be read only once, are converted once and their output is held
-until the last one is read. -/
+stdin, or in something that can be read only once, are kept as packed records until the last
+one is read, and then printed one by one. -/
 def runConvert (form : ShareForm) (files : List String) : IO Unit := do
   let stdout ← IO.getStdout
   let convert := fun (l : String) (bs : ByteArray) (h : bs.IsValidUTF8) =>
@@ -342,15 +342,20 @@ def runConvert (form : ShareForm) (files : List String) : IO Unit := do
           stdout.putStr "\n"
       stdout.flush
   else
-    -- `convertDecoded` on the shares converted one by one is `convertSharesBytes`, which is
-    -- `convertShares` (`convertSharesBytes_eq`), with each share as its UTF-8 bytes.
-    let converted ← readSharesWith files convert
-    match convertDecoded (converted.map (·.2)) with
+    -- The input can be read only once, so the shares are kept: as packed records, which are
+    -- half the size of the text to print. They are converted once to check that every one
+    -- converts (`convertDecoded` only looks at that), and once more to print them.
+    let decoded ← readSharesWith files fun l bs h => (decodeBytes l bs h).2
+    match convertDecoded (decoded.map fun (l, d) =>
+        (convertPacked form l d).map fun _ => ByteArray.empty) with
     | .error msg => throw (IO.userError msg)
-    | .ok shares =>
-      for s in shares do
-        stdout.write s
-        stdout.putStr "\n"
+    | .ok _ =>
+      for (l, d) in decoded do
+        match convertPacked form l d with
+        | .error msg => throw (IO.userError msg)
+        | .ok s =>
+          stdout.write s
+          stdout.putStr "\n"
       stdout.flush
 
 /-- Run `verify`. -/
