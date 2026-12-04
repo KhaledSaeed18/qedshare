@@ -95,6 +95,7 @@ elab "#audit_axioms " id:ident : command => do
 #audit_axioms QedShare.Shamir.consistent_of_length_le
 #audit_axioms QedShare.Shamir.combine_consistent_split
 #audit_axioms QedShare.Shamir.combine_detects_forgery
+#audit_axioms QedShare.Poly.interpolateAt_of_degree_lt
 #audit_axioms QedShare.Shamir.combine_perm
 #audit_axioms QedShare.Shamir.perfect_secrecy
 #audit_axioms QedShare.Shamir.perfect_secrecy_card
