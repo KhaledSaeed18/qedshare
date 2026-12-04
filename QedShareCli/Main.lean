@@ -188,10 +188,6 @@ def runSplit (k n : Nat) (input : Option String) (outDir : Option String) (form 
         throw e
       IO.eprintln s!"wrote {shares.length} shares to {dir}"
 
-/-- A file larger than this holds more than one share (the longest share has `maxShareChars`
-characters), so it is read line by line instead of as a whole. -/
-def streamFileBytes : Nat := maxShareChars + 65536
-
 /-- Go through the shares in the files (one share each, or one per line), or one per non-blank
 line of stdin, and call `emit` with each of them (its label and the UTF-8 bytes of its text), in
 the order and with the labels of `stdinShares` and `fileShares`.
@@ -244,7 +240,11 @@ def forShares (files : List String)
         let isShare (label : String) (a b : Nat) : Bool :=
           let slice := bs.extract a b
           if h : slice.IsValidUTF8 then (decodeBytes label slice h).2.toBool else false
-        for (label, a, b) in fileShareRanges isShare f bs do
+        -- `looksHexFast` is `looksHex` on the trimmed text (`looksHexFast_eq`).
+        let isHex (a b : Nat) : Bool :=
+          let slice := bs.extract a b
+          if h : slice.IsValidUTF8 then looksHexFast slice h else false
+        for (label, a, b) in fileShareRanges isHex isShare f bs do
           let slice := if a == 0 && b == bs.size then bs else bs.extract a b
           if h : slice.IsValidUTF8 then emit label slice h
           else throw notText
@@ -257,7 +257,9 @@ def forShares (files : List String)
         eachLine fun _ line => do
           if !isBlankBytes line then
             seen.modify fun (count, hex, text, bytes) =>
-              (count + 1, hex && looksHexBytes line, text && line.validateUTF8,
+              (count + 1,
+                hex && (if h : line.IsValidUTF8 then looksHexFast line h else false),
+                text && line.validateUTF8,
                 bytes + (skipWsEnd line line.size line.size - skipWs line line.size 0))
         let (lines, allHex, isText, textBytes) ← seen.get
         if !isText then throw notText

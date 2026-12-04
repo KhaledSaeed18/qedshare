@@ -627,9 +627,11 @@ flowchart LR
   that can be read just once (a pipe given as a file), are read as a whole. The cutter is
   proven to return the numbered non-blank lines of the whole text for any way the input
   arrives in chunks (`cutLines_eq`), and the ranges used on a file held as a whole are proven
-  to be cut at the same line feeds (`lineRanges_eq`). The loop that reads the chunks, and the
-  choice between "one share per file" and "one share per line", are part of the IO shell and
-  are tested.
+  to be cut at the same line feeds (`lineRanges_eq`). Whether a line looks like a hex share is
+  read from its bytes by a function proven to say what the specification says
+  (`looksHexFast_eq`). The loop that reads the chunks, and the code that puts these pieces
+  together to choose between "one share per file" and "one share per line", are part of the IO
+  shell and are tested.
 - **`GF256` is its own type** wrapping `UInt8`, so byte arithmetic (`+` mod 256) can never be used
   by mistake where field arithmetic (XOR) was meant.
 - **Mathlib only in `proofs/`.** Building or using the CLI never downloads Mathlib. `proofs/`

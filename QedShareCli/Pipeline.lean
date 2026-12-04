@@ -371,28 +371,6 @@ def skipWsEnd (bs : ByteArray) : Nat → Nat → Nat
     let b := bs.get! (j - 1)
     if j > 0 && (b == 32 || b == 9 || b == 13 || b == 10) then skipWsEnd bs n (j - 1) else j
 
-/-- Do the bytes from `i` to `j` contain a `-` (`dash`) and no whitespace (`ok`)? -/
-def scanHex (bs : ByteArray) (j : Nat) : Nat → Nat → Bool → Bool
-  | 0, _, dash => dash
-  | n + 1, i, dash =>
-    if i ≥ j then dash
-    else
-      let b := bs.get! i
-      if b == 32 || b == 9 || b == 13 || b == 10 then false
-      else scanHex bs j n (i + 1) (dash || b == 45)
-
-/-- What `looksHex (trimWs s)` says, read from the UTF-8 bytes of `s` without building lists of
-characters. (Whitespace and `-` are single bytes in UTF-8, and no byte of a longer character
-equals them, so looking at bytes gives the same answer as looking at characters.) Only used to
-decide how a file is cut into shares; the tests compare it with `looksHex (trimWs s)`. -/
-def looksHexBytes (bs : ByteArray) : Bool :=
-  let i := skipWs bs bs.size 0
-  let j := skipWsEnd bs bs.size bs.size
-  scanHex bs j bs.size i false
-
-/-- `looksHexBytes` on the UTF-8 bytes of a text. -/
-def looksHexLine (s : String) : Bool := looksHexBytes s.toUTF8
-
 /-- Loop for `lineRanges`: `start` is where the current line begins, `i` the byte looked at. -/
 def lineRangesFrom (bs : ByteArray) : Nat → Nat → Nat → Array (Nat × Nat) → List (Nat × Nat)
   | 0, start, _, acc => (acc.push (start, bs.size)).toList
@@ -415,18 +393,17 @@ the whole of a text.) -/
 def sliceText (bs : ByteArray) (a b : Nat) : String :=
   (String.fromUTF8? (bs.extract a b)).getD ""
 
-/-- The non-blank lines of a text (given as its UTF-8 bytes): line number (counting from 1),
-byte range, and whether the line looks like a hex share. The lines are not copied out of the
-text: a share can be megabytes long, and a file can hold many. -/
-def numberedRanges (bs : ByteArray) : List (Nat × Nat × Nat × Bool) :=
+/-- The non-blank lines of a text (given as its UTF-8 bytes): line number (counting from 1) and
+byte range. The lines are not copied out of the text: a share can be megabytes long, and a file
+can hold many. -/
+def numberedRanges (bs : ByteArray) : List (Nat × Nat × Nat) :=
   (lineRanges bs (bomSize bs)).zipIdx.filterMap fun ((a, b), i) =>
-    let l := sliceText bs a b
-    if isBlank l then none else some (i + 1, a, b, looksHexLine l)
+    if isBlank (sliceText bs a b) then none else some (i + 1, a, b)
 
 /-- The shares on stdin (given as UTF-8 bytes): one per non-blank line, labelled by line number,
 as byte ranges (`sliceText` gives the share). -/
 def stdinShareRanges (bs : ByteArray) : List (String × Nat × Nat) :=
-  (numberedRanges bs).map fun (n, a, b, _) => (s!"stdin line {n}", a, b)
+  (numberedRanges bs).map fun (n, a, b) => (s!"stdin line {n}", a, b)
 
 /-- The shares on stdin: one per non-blank line, labelled by line number. -/
 def stdinShares (text : String) : List (String × String) :=
@@ -441,22 +418,25 @@ several shares, one per line (what `split` prints): that is how it is read when 
 like a hex share, or when the file as a whole is not a share but at least one of its lines is.
 Then each share is labelled with its line number.
 
-`isShare label a b` says whether bytes `a` to `b` read as a share: `decodeShare` succeeds on
-them (`fileShares`), or the executable's reader does, which is the same. -/
-def fileShareRanges (isShare : String → Nat → Nat → Bool) (name : String) (bs : ByteArray) :
-    List (String × Nat × Nat) :=
+`isHex a b` says whether bytes `a` to `b` look like a hex share: `looksHex` on the trimmed text
+(`fileShares`), or the executable's `looksHexFast`, which is the same (`looksHexFast_eq`).
+`isShare label a b` says whether they read as a share: `decodeShare` succeeds on them
+(`fileShares`), or the executable's reader does, which is the same (`decodeBytes_eq`). -/
+def fileShareRanges (isHex : Nat → Nat → Bool) (isShare : String → Nat → Nat → Bool)
+    (name : String) (bs : ByteArray) : List (String × Nat × Nat) :=
   let whole := [(name, bomSize bs, bs.size)]
   let lines := numberedRanges bs
-  let perLine := lines.map fun (n, a, b, _) => (s!"{name} line {n}", a, b)
+  let perLine := lines.map fun (n, a, b) => (s!"{name} line {n}", a, b)
   if lines.length ≤ 1 then whole
-  else if lines.all fun (_, _, _, hex) => hex then perLine
+  else if lines.all fun (_, a, b) => isHex a b then perLine
   else if isShare name (bomSize bs) bs.size then whole
   else if perLine.any fun (label, a, b) => isShare label a b then perLine
   else whole
 
 /-- The shares in the file `name` with contents `text` (see `fileShareRanges`). -/
 def fileShares (name text : String) : List (String × String) :=
-  (fileShareRanges (fun label a b => (decodeShare label (sliceText text.toUTF8 a b)).toBool)
+  (fileShareRanges (fun a b => looksHex (trimWs (sliceText text.toUTF8 a b)))
+    (fun label a b => (decodeShare label (sliceText text.toUTF8 a b)).toBool)
     name text.toUTF8).map fun (label, a, b) => (label, sliceText text.toUTF8 a b)
 
 end QedShare.Cli

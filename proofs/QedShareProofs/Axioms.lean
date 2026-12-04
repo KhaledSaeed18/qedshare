@@ -166,6 +166,7 @@ theorems about the readable definitions hold for the compiled code only because 
 #audit_axioms QedShare.Cli.decodePackedForm_eq
 #audit_axioms QedShare.Cli.decodePacked_eq
 #audit_axioms QedShare.Cli.decodeBytes_eq
+#audit_axioms QedShare.Cli.looksHexFast_eq
 #audit_axioms QedShare.Cli.cutLines_eq
 #audit_axioms QedShare.Cli.lineRanges_eq
 #audit_axioms QedShare.Cli.oddOneOutPacked_eq

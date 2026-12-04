@@ -496,12 +496,13 @@ def cases : List TestCase :=
         fastInfoAgrees [] &&
         fastInfoAgrees ((sharesOf .hex 2 3 (randBytes 77 300).1 78).map ("big", ·)) &&
         fastInfoAgrees ((sharesOf .words 3 4 (randBytes 79 40).1 80).map ("w", ·))⟩,
-    ⟨"input: looksHexLine and isBlank agree with the list versions",
+    ⟨"input: looksHexFast and isBlank agree with the list versions",
       (["", " ", "\t\r\n ", "-", " - ", "a-b", " a-b\r", "a -b", "a- b", "ab", " ab ", "a b",
         "é-é", " é-é\t", "é é-", "-\u00a0", "\u2028-", "a-b\n", "\r\na-b", "--", "- -", "a\tb-",
         sharesA[0]!, sharesA[0]! ++ "\r", "  " ++ sharesA[1]! ++ " \n", wordsA[0]!,
         sharesA[0]! ++ " " ++ sharesA[1]!] : List String).all fun l =>
-        looksHexLine l == looksHex (trimWs l) && isBlank l == (trimWs l).isEmpty⟩,
+        looksHexFast l.toUTF8 l.isValidUTF8 == looksHex (trimWs l) &&
+          isBlank l == (trimWs l).isEmpty⟩,
     ⟨"input: cutting by byte ranges gives the same shares as cutting the text at line feeds",
       (["", "\n", "\n\n", " ", "a", "a\n", "\na", "a\nb", "a\r\nb\r\n", "\n\n a \n\n b\n \n",
         "\uFEFF", "\uFEFFa\nb", "\uFEFF\n", "a\uFEFFb\nc", "é\nü-\n", "x-y\nz-w", "x-y\n\nz w",
@@ -518,7 +519,8 @@ def cases : List TestCase :=
         String.intercalate "\r\n" sharesA ++ "\r\n", "\uFEFF" ++ String.intercalate "\n\n" sharesA,
         String.intercalate "\n" wordsA, " \t\n" ++ sharesA[1]! ++ "\n \n" ++ wordsA[0]!] :
           List String).all cutAgrees &&
-        looksHexBytes sharesA[0]!.toUTF8 && !looksHexBytes wordsA[0]!.toUTF8⟩,
+        looksHexFast sharesA[0]!.toUTF8 sharesA[0]!.isValidUTF8 &&
+        !looksHexFast wordsA[0]!.toUTF8 wordsA[0]!.isValidUTF8⟩,
     ⟨"input: a file with one hex share is one share",
       fileShares "f" (sharesA[0]! ++ "\n") == [("f", sharesA[0]! ++ "\n")]⟩,
     ⟨"input: a file with several hex shares has one per line",

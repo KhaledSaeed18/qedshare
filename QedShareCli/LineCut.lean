@@ -8,8 +8,8 @@ megabyte shares that means holding every share on stdin, or in a file, at once.
 
 `LineCut` cuts a stream of chunks into the same lines, one at a time: the numbered non-blank
 lines, without the line feeds, and without a byte order mark at the start of the first line.
-`cutLines` runs it over a list of chunks; the tests compare it with `stdinShares` on the joined
-text, for many ways of cutting the text into chunks.
+`cutLines` runs it over a list of chunks. `cutLines_eq` (in `LineSpec`) proves that it returns
+the lines of the joined text, however the text is cut into chunks.
 -/
 
 namespace QedShare.Cli

@@ -6,6 +6,11 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+### Added
+- `Cli.looksHexFast_eq`: the function that says from the bytes of a line whether it looks like
+  a hex share returns what `looksHex` returns on the trimmed text. It replaces `looksHexBytes`,
+  which was only tested. `fileShares` now states that test with `looksHex` itself.
+
 ### Changed
 - `convert` of shares on stdin, or in something that can be read only once, keeps the shares it
   read as packed records and prints them one by one at the end, not the text to print: 41 MB
@@ -13,12 +18,14 @@ All notable changes to qedshare. The format follows
 
 ### Known limits
 These come with the design and are not planned to change:
-- Input that can be read only once (stdin, a pipe given as a file) has to be kept until every
-  share is checked: about 1.4 MB per share of a 1 MiB secret for `convert`, as for `combine`.
+- Input that can be read only once has to be kept until every share is checked. For shares on
+  stdin that is about 1.4 MB per share of a 1 MiB secret for `convert`, as for `combine`. A
+  pipe given as a file name is held as a whole, because whether it is one share or one share
+  per line is only known at its end: 103 MB for 20 such shares, against 41 MB on stdin.
 - If a file changes between the two passes of `convert` and a share in it no longer converts,
   the shares before it have already been printed when the error is reported.
-- The loop that reads the input in chunks, and the choice between one share per file and one
-  share per line, are IO code: tested, not proven.
+- The loop that reads the input in chunks, and the code that chooses between one share per
+  file and one share per line, are IO code: tested, not proven.
 
 ## [0.15.0] - 2026-12-04
 

@@ -540,4 +540,49 @@ theorem decodeBytes_eq (label : String) (bs : ByteArray) (h : bs.IsValidUTF8) :
   rw [readerSpec, ← decodePackedForm_eq]
   rfl
 
+/-- Whether the text with these bytes is in the hex form: `looksHex` on the trimmed text, read
+from the bytes (`looksHexFast_eq`). ASCII text is looked at directly (the ends found by `skipWs`
+and `skipWsEnd` are checked); for any other text the reader says it. Used to decide how a file
+is cut into shares. -/
+def looksHexFast (bs : ByteArray) (h : bs.IsValidUTF8) : Bool :=
+  let n := bs.size
+  let i := skipWs bs n 0
+  let j := skipWsEnd bs n n
+  if (allBytes (· < 128) bs n 0 && decide (i < j) && decide (j ≤ n) && allBytes isWsByte bs i 0 &&
+      allBytes isWsByte bs (n - j) j && !isWsByte (bs.get! i) && !isWsByte (bs.get! (j - 1)))
+      = true then
+    !allBytes (· != 45) bs (j - i) i && allBytes (fun b => !isWsByte b) bs (j - i) i
+  else (decodeBytes "" bs h).1
+
+/-- **`looksHexFast` is `looksHex` on the trimmed text.** -/
+theorem looksHexFast_eq (bs : ByteArray) (h : bs.IsValidUTF8) :
+    looksHexFast bs h = looksHex (trimWs (String.ofByteArray bs h)) := by
+  unfold looksHexFast
+  simp only []
+  split
+  · rename_i hc
+    generalize hs : String.ofByteArray bs h = s
+    have hbs : bs = s.toUTF8 := by rw [← hs]; rfl
+    subst hbs
+    simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hc
+    obtain ⟨⟨⟨⟨⟨⟨hA, hij⟩, hjn⟩, hpre⟩, hpost⟩, hbi⟩, hbj⟩ := hc
+    generalize skipWs s.toUTF8 s.toUTF8.size 0 = i at hij hpre hbi
+    generalize skipWsEnd s.toUTF8 s.toUTF8.size s.toUTF8.size = j at hij hjn hpost hbj
+    have hasc : ∀ b ∈ s.toUTF8.data.toList, b < 128 := by
+      have := allBytes_seg (· < 128) s.toUTF8 (Nat.zero_le _) (Nat.le_refl s.toUTF8.size)
+      rw [Nat.sub_zero, hA, segB_all] at this
+      intro b hb
+      simpa using List.all_eq_true.mp this.symm b hb
+    have hpre' : (segB s.toUTF8 0 i).all isWsByte = true := by
+      rw [← allBytes_seg _ _ (Nat.zero_le _) (by omega), Nat.sub_zero]; exact hpre
+    have hpost' : (segB s.toUTF8 j s.toUTF8.size).all isWsByte = true := by
+      rw [← allBytes_seg _ _ hjn (Nat.le_refl _)]; exact hpost
+    obtain ⟨htrim, _⟩ := trimWs_seg s i j hasc hij hjn hpre' hpost' hbi hbj
+    have hlook := looksHex_ascii (segB s.toUTF8 i j) (fun b hb => hasc b (mem_segB hb))
+    rw [← allBytes_seg _ _ (Nat.le_of_lt hij) hjn, ← allBytes_seg _ _ (Nat.le_of_lt hij) hjn]
+      at hlook
+    rw [htrim]
+    exact hlook.symm
+  · rw [decodeBytes_eq]; rfl
+
 end QedShare.Cli
