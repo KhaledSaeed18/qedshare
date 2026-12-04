@@ -188,7 +188,7 @@ writing a set of shares fails halfway, the files already written are removed.
 |-------|-------|
 | Threshold and share count | `2 ≤ k ≤ n ≤ 255` |
 | Secret size | up to **1 MiB** (a 1 MiB split, or combine from `k` shares, takes well under a second for small `k`; each extra share adds about a third of a second) |
-| Memory for a 1 MiB secret | `split`: about 200 MB, plus 2 MB per share written (300 MB for `k = 20`, `n = 30`). `combine` and `verify`: about 30 MB, plus 1.2 MB per share given as its own file (33 MB for 2 shares, 49 MB for 20, 65 MB for 30); 20 shares in one file take 88 MB, on stdin 101 MB. `info`: 33 MB for 30 shares. `convert`: about 4 MB per share. A hex share that is cut short, has a character that is not a hex digit, or is in upper case is read by the list-based reader, which needs about 100 MB. Small secrets (keys, passwords) need a few MB |
+| Memory for a 1 MiB secret | `split`: about 200 MB, plus 2 MB per share written (300 MB for `k = 20`, `n = 30`). `combine` and `verify`: about 22 MB, plus 1 to 1.5 MB per share given (24 MB for 2 shares, 54 MB for 20, 55 MB for 30), the same for separate files, one file with a share per line, and stdin. `info`: 24 MB for 30 shares. `convert`: about 3.5 MB per share (it holds its output until every share is read). A damaged, cut-short or upper-case share is read from its bytes like a good one (under 20 MB). Small secrets (keys, passwords) need a few MB |
 | Secret size for word shares | up to **223 − 16k bytes** for threshold `k` (191 for `k = 2`, 175 for `k = 3`, 15 for `k = 13`); none for `k ≥ 14`, use hex. Old `qs2` word shares: 223, `qs1`: 251 |
 | Exit codes | `0` success · `1` error (unreadable input, rejected shares) · `2` bad usage (unknown command or option, an option given twice, `k` or `n` missing, not a number or out of range) |
 
@@ -597,8 +597,13 @@ flowchart LR
     with whitespace before and after. Then the input is the share text of that record with that
     checksum, and a theorem about the proven reader says what it does with such text: it
     returns the record if the checksum is the record's, and the checksum error otherwise.
-    Anything else (word shares, upper-case hex, text that is cut short or not hex) goes to the
-    proven reader itself.
+  - `decodeAscii` reads any other ASCII text (a share that is cut short, has a character that
+    is not a hex digit, or is in upper case; text that is no share at all). It follows the
+    proven reader step by step: trim, hex or words, length, cut at `-`, decode the fields. Only
+    the one long field is handled as bytes; the short fields around it go through the list
+    functions of the specification themselves, so the proof (`decodeAscii_eq`) is about one
+    loop that reads hex digits and a few facts about cutting lists. Text with a character
+    outside ASCII, or with two long fields, still goes to the proven reader itself.
   - `combineBytes` interpolates into a byte array and compares byte arrays without stopping at
     the first difference; `untagBytes` checks the tag of every format on the array (for `qs3`
     and `qs2` the AMD tag, block by block).
@@ -610,9 +615,11 @@ flowchart LR
   core still works on lists, so no core theorem changed.
 
   The executable reads one file at a time and keeps only the share read from it, not its text.
-  A file with several shares, or stdin, is cut into lines by byte positions, without copying
-  the lines out first. That cutting is tested against the plain version it replaces (split the
-  text at line feeds), not proven.
+  Stdin, and a large file with one hex share per line, are cut into lines as they are read, so
+  the input is never held as a whole; shares are decoded from their bytes (`decodeBytes_eq`),
+  without building a string. How the input is cut into shares is part of the IO shell: it is
+  tested against the plain version (split the whole text at line feeds), for many ways of
+  cutting the input into chunks, not proven.
 - **`GF256` is its own type** wrapping `UInt8`, so byte arithmetic (`+` mod 256) can never be used
   by mistake where field arithmetic (XOR) was meant.
 - **Mathlib only in `proofs/`.** Building or using the CLI never downloads Mathlib. `proofs/`

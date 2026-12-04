@@ -6,6 +6,32 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+### Added
+- `Cli.decodeAscii_eq`: a reader for any ASCII share text that works on the bytes returns
+  exactly what `decodeShare` returns (the record, or the same error), and `looksHex`'s answer.
+  `Cli.decodeBytes_eq`: the reader the executable calls, on UTF-8 bytes, is `decodePackedForm`
+  on the text with those bytes. Both are in the axiom audit.
+
+### Changed
+- **A share that is cut short, has a character that is not a hex digit, or is written in upper
+  case is read from its bytes**, like a well-formed one: about 100 MB → 9 to 19 MB for a share
+  of a 1 MiB secret. So is megabytes of text that is no share at all.
+- **Stdin and large files with one share per line are read line by line**, so the input is never
+  held as a whole. 20 shares of a 1 MiB secret: on stdin 101 MB → 53 MB, in one file 88 MB →
+  53 MB (as separate files: 54 MB).
+- Shares are decoded from their bytes without building a string: `combine` with 2 shares of a
+  1 MiB secret 33 MB → 24 MB, 30 shares 65 MB → 55 MB; `info` on 30 shares 33 MB → 24 MB.
+- `convert` keeps only its output per share, not the share it read.
+- A large file that mixes hex shares with other lines no longer needs over 1 GB to be cut into
+  shares (115 MB for 19 shares of a 1 MiB secret and one other line).
+
+### Known limits
+- Share text with a character outside ASCII, or with two fields longer than 16 kB, is read by
+  the list-based reader (about 100 MB for 2 MB of such text). `split` never writes either.
+- `convert` holds its output until every share is read, so that nothing is printed if one of
+  them is refused: about 3.5 MB per share of a 1 MiB secret.
+- How stdin or a file is cut into shares is tested, not proven.
+
 ## [0.12.0] - 2026-12-04
 
 ### Added
