@@ -160,6 +160,8 @@ theorems about the readable definitions hold for the compiled code only because 
 #audit_axioms QedShare.Cli.combineBytes_eq
 #audit_axioms QedShare.Cli.untagBytes_eq
 #audit_axioms QedShare.Cli.decodeAscii_eq
+#audit_axioms QedShare.Cli.decodeChars_map
+#audit_axioms QedShare.Cli.decodeUtf8_eq
 #audit_axioms QedShare.Cli.decodePackedForm_eq
 #audit_axioms QedShare.Cli.decodePacked_eq
 #audit_axioms QedShare.Cli.decodeBytes_eq

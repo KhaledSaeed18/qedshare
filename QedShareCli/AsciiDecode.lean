@@ -9,10 +9,10 @@ is not a hex digit, or is written in upper case. For a share of a 1 MiB secret t
 100 MB.
 
 `decodeAscii` reads any text made of ASCII bytes without a list as long as the text. It follows
-`decodeShare`: trim, decide between hex and words, check the length, cut at `-`, decode the
-fields. Only the one long field (the payload, in a share) is handled as bytes; the short fields
-around it go through the list functions of the specification themselves. `decodeAscii_eq`
-proves that it returns exactly what `decodeShare` returns.
+`decodeShare`: trim, decide between hex and words, check the length, count the `-`, cut at them,
+decode the fields. Every field is hex-decoded straight from the bytes into a byte array; a field
+other than the payload that is too long to be valid is not decoded at all (`clip`).
+`decodeAscii_eq` proves that it returns exactly what `decodeShare` returns.
 -/
 
 namespace QedShare.Cli
@@ -115,31 +115,6 @@ theorem ofList_seg (s : String) (h : s.toUTF8.data.toList.all (· < 128) = true)
     rw [seg, segB_all] at hc
     obtain ⟨b, hb', rfl⟩ := List.mem_map.mp hc
     exact (asciiChar_spec b (hb b hb')).1
-
-/-! ## Cutting at `-` -/
-
-/-- Cutting text with a `-` in it: the fields before that `-`, then the fields after it. -/
-theorem splitDash_append_dash (X Y : List Char) :
-    splitDash (X ++ '-' :: Y) = splitDash X ++ splitDash Y := by
-  induction X with
-  | nil => simp [splitDash]
-  | cons c X ih =>
-    by_cases h : c = '-'
-    · subst h; simp [splitDash, ih]
-    · rw [List.cons_append, splitDash_cons_of_ne _ _ h, splitDash_cons_of_ne _ _ h, ih]
-      have hne := splitDash_ne_nil X
-      cases hX : splitDash X with
-      | nil => exact absurd hX hne
-      | cons f fs => rfl
-
-/-- The fields of text made of a head, a `-`, a long field without `-`, and a tail that is empty
-or starts with `-`. -/
-theorem splitDash_parts (H P T : List Char) (hP : '-' ∉ P) :
-    splitDash (H ++ '-' :: P) = splitDash H ++ [P] ∧
-      splitDash (H ++ '-' :: (P ++ '-' :: T)) = splitDash H ++ P :: splitDash T := by
-  constructor
-  · rw [splitDash_append_dash, splitDash_of_not_mem P hP]
-  · rw [splitDash_append_dash, splitDash_append P T hP]
 
 /-! ## Hex digits from bytes -/
 
@@ -418,40 +393,138 @@ theorem trimWs_seg (s : String) (i j : Nat)
 
 /-! ## The fields of a hex share -/
 
-/-- The fields of ASCII text `i … j` with a long field `a … b` that has no `-`, a `-` just before
-it, and the end of the text or a `-` just after it. -/
-theorem splitDash_seg (bs : ByteArray) (i a b j : Nat)
-    (hasc : ∀ c ∈ bs.data.toList, c < 128) (hia : i < a) (hab : a ≤ b) (hbj : b ≤ j)
-    (hjn : j ≤ bs.size) (hda : bs.get! (a - 1) = 45) (hdb : b = j ∨ bs.get! b = 45)
-    (hP : (segB bs a b).all (· != 45) = true) :
-    splitDash (seg bs i j) = splitDash (seg bs i (a - 1)) ++ seg bs a b ::
-      (if b = j then [] else splitDash (seg bs (b + 1) j)) := by
-  have hdash : ∀ x, x < bs.size → bs.get! x = 45 → seg bs x (x + 1) = ['-'] := by
-    intro x hx h45
-    rw [seg, segB_one bs hx, h45]; rfl
-  have hPd : '-' ∉ seg bs a b := by
-    intro hc
-    obtain ⟨c, hcm, hce⟩ := List.mem_map.mp hc
-    have h45 := ((asciiChar_spec c (hasc c (mem_segB hcm))).2.2.2).mp hce
-    have := List.all_eq_true.mp hP c hcm
-    simp [h45] at this
-  have h1 : seg bs i j = seg bs i (a - 1) ++ '-' :: (seg bs a b ++ seg bs b j) := by
-    rw [seg_append bs (show i ≤ a - 1 by omega) (show a - 1 ≤ j by omega),
-      seg_append bs (Nat.sub_le a 1) (show a ≤ j by omega), seg_append bs hab hbj]
-    have := hdash (a - 1) (by omega) hda
-    rw [show a - 1 + 1 = a by omega] at this
-    rw [this]; rfl
-  rw [h1]
-  by_cases hb : b = j
-  · subst hb
-    have hnil : seg bs b b = [] := by simp [seg, segB]
-    rw [hnil, List.append_nil, (splitDash_parts _ _ [] hPd).1]
-    simp
-  · have hb45 : bs.get! b = 45 := hdb.resolve_left hb
-    have h2 : seg bs b j = '-' :: seg bs (b + 1) j := by
-      rw [seg_append bs (Nat.le_succ b) (show b + 1 ≤ j by omega), hdash b (by omega) hb45]; rfl
-    rw [h2, (splitDash_parts _ _ _ hPd).2]
-    simp [hb]
+/-- How many of the `n` bytes from position `i` satisfy `p`, added to `acc`. -/
+def countBytes (p : UInt8 → Bool) (bs : ByteArray) : Nat → Nat → Nat → Nat
+  | 0, _, acc => acc
+  | n + 1, i, acc => countBytes p bs n (i + 1) (if p (bs.get! i) then acc + 1 else acc)
+
+/-- `countBytes` is `List.countP` on the bytes it reads. -/
+theorem countBytes_eq (p : UInt8 → Bool) (bs : ByteArray) (n i acc : Nat) :
+    countBytes p bs n i acc = acc + ((List.range' i n).map bs.get!).countP p := by
+  induction n generalizing i acc with
+  | zero => simp [countBytes]
+  | succ n ih =>
+    simp only [countBytes, ih, List.range'_succ, List.map_cons, List.countP_cons]
+    split <;> omega
+
+/-- `countBytes` on a segment. -/
+theorem countBytes_seg (p : UInt8 → Bool) (bs : ByteArray) {x y : Nat} (h1 : x ≤ y)
+    (h2 : y ≤ bs.size) : countBytes p bs (y - x) x 0 = (segB bs x y).countP p := by
+  rw [countBytes_eq, map_get!_seg bs h1 h2, Nat.zero_add]
+
+/-- Text has one field more than it has `-`. -/
+theorem length_splitDash (cs : List Char) : (splitDash cs).length = cs.count '-' + 1 := by
+  induction cs with
+  | nil => rfl
+  | cons c cs ih =>
+    by_cases h : c = '-'
+    · subst h; simp [splitDash, ih]
+    · rw [splitDash_cons_of_ne _ _ h]
+      have hne := splitDash_ne_nil cs
+      cases hX : splitDash cs with
+      | nil => exact absurd hX hne
+      | cons f fs =>
+        rw [hX] at ih
+        simp only [List.count_cons, beq_iff_eq, h, ↓reduceIte, Nat.add_zero, ← ih]
+        rfl
+
+/-- The `-` among ASCII characters are the bytes 45. -/
+theorem count_dash_ascii (l : List UInt8) (h : ∀ b ∈ l, b < 128) :
+    (l.map asciiChar).count '-' = l.countP (· == 45) := by
+  induction l with
+  | nil => rfl
+  | cons b l ih =>
+    have hb := (asciiChar_spec b (h b (by simp))).2.2.2
+    rw [List.map_cons, List.count_cons, ih fun c hc => h c (List.mem_cons_of_mem _ hc),
+      List.countP_cons]
+    by_cases hb45 : b = 45
+    · subst hb45; rfl
+    · have hc : ¬ asciiChar b = '-' := fun hc => hb45 (hb.mp hc)
+      simp [hc, hb45]
+
+/-- Text that does not have 6 or 7 fields is not a share. -/
+theorem decodeChars_badLayout (cs : List Char)
+    (h : (splitDash cs).length ≠ 6 ∧ (splitDash cs).length ≠ 7) :
+    decodeChars cs = .error .badLayout := by
+  unfold decodeChars
+  generalize splitDash cs = L at h
+  rcases L with _ | ⟨t, _ | ⟨f1, _ | ⟨f2, _ | ⟨f3, _ | ⟨f4, _ | ⟨f5, _ | ⟨f6, _ | ⟨f7, fs⟩⟩⟩⟩⟩⟩⟩⟩
+  case cons.cons.cons.cons.cons.cons.nil => exact absurd rfl h.1
+  case cons.cons.cons.cons.cons.cons.cons.nil => exact absurd rfl h.2
+  all_goals rfl
+
+/-- A segment of ASCII bytes other than 45 has no `-`. -/
+theorem not_dash_seg (bs : ByteArray) (a b : Nat) (hasc : ∀ c ∈ bs.data.toList, c < 128)
+    (hP : (segB bs a b).all (· != 45) = true) : '-' ∉ seg bs a b := by
+  intro hc
+  obtain ⟨c, hcm, hce⟩ := List.mem_map.mp hc
+  have h45 := ((asciiChar_spec c (hasc c (mem_segB hcm))).2.2.2).mp hce
+  have := List.all_eq_true.mp hP c hcm
+  simp [h45] at this
+
+/-- Check that the positions `ps` are the `-` between `i` and `j`, and give the fields they cut
+that range into, as ranges. -/
+def cutAt (bs : ByteArray) (j : Nat) : Nat → List Nat → Option (List (Nat × Nat))
+  | i, [] => if i ≤ j ∧ allBytes (· != 45) bs (j - i) i = true then some [(i, j)] else none
+  | i, p :: ps =>
+    if i ≤ p ∧ p < j ∧ bs.get! p = 45 ∧ allBytes (· != 45) bs (p - i) i = true then
+      (cutAt bs j (p + 1) ps).map ((i, p) :: ·)
+    else none
+
+/-- The ranges `cutAt` gives are the fields of the text, in order. -/
+theorem cutAt_eq (bs : ByteArray) (j : Nat) (hasc : ∀ c ∈ bs.data.toList, c < 128)
+    (hjn : j ≤ bs.size) (ps : List Nat) (i : Nat) (rs : List (Nat × Nat))
+    (h : cutAt bs j i ps = some rs) :
+    splitDash (seg bs i j) = rs.map (fun r => seg bs r.1 r.2) ∧
+      ∀ r ∈ rs, r.1 ≤ r.2 ∧ r.2 ≤ j := by
+  induction ps generalizing i rs with
+  | nil =>
+    unfold cutAt at h
+    split at h
+    case isFalse => exact absurd h (by simp)
+    rename_i hc
+    obtain ⟨hij, hP⟩ := hc
+    rw [← Option.some.inj h]
+    have hP' : (segB bs i j).all (· != 45) = true := by
+      rw [← allBytes_seg _ bs hij hjn]; exact hP
+    refine ⟨splitDash_of_not_mem _ (not_dash_seg bs i j hasc hP'), ?_⟩
+    intro r hr
+    simp only [List.mem_singleton] at hr
+    subst hr
+    exact ⟨hij, Nat.le_refl _⟩
+  | cons p ps ih =>
+    unfold cutAt at h
+    split at h
+    case isFalse => exact absurd h (by simp)
+    rename_i hc
+    obtain ⟨hip, hpj, h45, hP⟩ := hc
+    cases hrec : cutAt bs j (p + 1) ps with
+    | none => rw [hrec] at h; exact absurd h (by simp)
+    | some rs' =>
+      rw [hrec] at h
+      rw [← Option.some.inj h]
+      obtain ⟨h1, h2⟩ := ih (p + 1) rs' hrec
+      have hP' : (segB bs i p).all (· != 45) = true := by
+        rw [← allBytes_seg _ bs hip (by omega)]; exact hP
+      have hd : seg bs p (p + 1) = ['-'] := by
+        rw [seg, segB_one bs (by omega), h45]; rfl
+      have hs : seg bs i j = seg bs i p ++ '-' :: seg bs (p + 1) j := by
+        rw [seg_append bs hip (Nat.le_of_lt hpj), seg_append bs (Nat.le_succ p) hpj, hd]; rfl
+      refine ⟨?_, ?_⟩
+      · rw [hs, splitDash_append _ _ (not_dash_seg bs i p hasc hP'), h1]; rfl
+      · intro r hr
+        rcases List.mem_cons.mp hr with rfl | hr
+        · exact ⟨hip, Nat.le_of_lt hpj⟩
+        · exact h2 r hr
+
+/-- Loop for `dashes`. -/
+def dashesLoop (bs : ByteArray) : Nat → Nat → Array Nat → List Nat
+  | 0, _, acc => acc.toList
+  | n + 1, p, acc => dashesLoop bs n (p + 1) (if bs.get! p == 45 then acc.push p else acc)
+
+/-- The positions of the bytes 45 between `i` and `j`. Nothing is proven about it: `cutAt`
+checks them. -/
+def dashes (bs : ByteArray) (i j : Nat) : List Nat := dashesLoop bs (j - i) i #[]
 
 /-- The long field, hex-decoded from the bytes. -/
 theorem unhex_seg (bs : ByteArray) (a b : Nat) (hab : a ≤ b) (hbn : b ≤ bs.size) :
@@ -470,32 +543,267 @@ theorem unhex_seg (bs : ByteArray) (a b : Nat) (hab : a ≤ b) (hbn : b ≤ bs.s
 /-! ## The reader -/
 
 /-- Texts up to this many bytes are read by the list-based reader: lists that short cost
-nothing worth saving. Also the most the fields around the long field may take together. -/
+nothing worth saving. -/
 def smallText : Nat := 16384
 
-/-- Loop for `longRun`: `p` is the byte looked at, `cur` where the current run started, and
-`a … b` the longest run so far. -/
-def longRunLoop (bs : ByteArray) (j : Nat) : Nat → Nat → Nat → Nat → Nat → Nat × Nat
-  | 0, _, _, a, b => (a, b)
-  | n + 1, p, cur, a, b =>
-    if p ≥ j then (if p - cur > b - a then (cur, p) else (a, b))
-    else if bs.get! p == 45 then
-      if p - cur > b - a then longRunLoop bs j n (p + 1) (p + 1) cur p
-      else longRunLoop bs j n (p + 1) (p + 1) a b
-    else longRunLoop bs j n (p + 1) cur a b
+/-- Hex text of `2n` characters decodes to `n` bytes. -/
+theorem length_hexDecode (l : List Char) (d : List UInt8) (h : Hex.decode l = some d) :
+    l.length = 2 * d.length := by
+  induction l using Hex.decode.induct generalizing d with
+  | case1 =>
+    simp only [Hex.decode, Option.some.injEq] at h
+    subst h; rfl
+  | case2 hi lo rest ih =>
+    simp only [Hex.decode] at h
+    cases h1 : Hex.undigit hi with
+    | none => rw [h1] at h; exact absurd h (by simp)
+    | some x =>
+      cases h2 : Hex.undigit lo with
+      | none => rw [h1, h2] at h; exact absurd h (by simp)
+      | some y =>
+        cases h3 : Hex.decode rest with
+        | none => rw [h1, h2, h3] at h; exact absurd h (by simp)
+        | some r =>
+          rw [h1, h2, h3] at h
+          have hd : d = (x <<< 4 ||| y) :: r := (Option.some.inj h).symm
+          subst hd
+          simp only [List.length_cons, ih r h3]
+          omega
+  | case3 c => exact absurd h (by simp [Hex.decode])
 
-/-- The longest run of bytes without `-` between `i` and `j`. Nothing is proven about it:
-`decodeAscii` checks what it needs. -/
-def longRun (bs : ByteArray) (i j : Nat) : Nat × Nat := longRunLoop bs j (j - i + 1) i i i i
+/-- A hex field that is too long for any field but the payload reads as "not hex": every such
+field has at most 16 bytes, so the result is the same (`fieldsPacked_clip_sid` and the
+following), and no list of a long field is ever built. -/
+def clip (o : Option ByteArray) : Option ByteArray :=
+  o.bind fun b => if b.size > 16 then none else some b
+
+/-- More than four bytes are not a 32-bit number. -/
+theorem fromBytes4_long (l : List UInt8) (h : l.length > 16) : fromBytes4 l = none := by
+  rcases l with _ | ⟨_, _ | ⟨_, _ | ⟨_, _ | ⟨_, _ | ⟨_, _⟩⟩⟩⟩⟩
+  all_goals first | rfl | exact absurd h (by simp)
+
+/-- A long list has two elements. -/
+theorem two_of_long {α : Type} (l : List α) (h : l.length > 16) : ∃ x y r, l = x :: y :: r := by
+  rcases l with _ | ⟨x, _ | ⟨y, r⟩⟩
+  · exact absurd h (by simp)
+  · exact absurd h (by simp)
+  · exact ⟨x, y, r, rfl⟩
+
+/-- What `clip` does. -/
+theorem clip_some (b : ByteArray) :
+    clip (some b) = if b.data.toList.length > 16 then none else some b := by
+  obtain ⟨data⟩ := b
+  show (if data.size > 16 then none else some _) = _
+  rw [Array.length_toList]
+
+/-- `fieldsPacked` gives the same for a set-id field that is too long as for one that is not
+hex. -/
+theorem fieldsPacked_clip_sid (f : Fmt) (sid kk xx pl tk cc : Option ByteArray) :
+    fieldsPacked f (clip sid) kk xx pl tk cc = fieldsPacked f sid kk xx pl tk cc := by
+  cases sid with
+  | none => rfl
+  | some b =>
+    rw [clip_some]
+    split
+    · rename_i h
+      unfold fieldsPacked
+      simp only [Option.bind_some, Option.bind_none, fromBytes4_long _ h]
+    · rfl
+
+@[inherit_doc fieldsPacked_clip_sid]
+theorem fieldsPacked_clip_cc (f : Fmt) (sid kk xx pl tk cc : Option ByteArray) :
+    fieldsPacked f sid kk xx pl tk (clip cc) = fieldsPacked f sid kk xx pl tk cc := by
+  cases cc with
+  | none => rfl
+  | some b =>
+    rw [clip_some]
+    split
+    · rename_i h
+      unfold fieldsPacked
+      simp only [Option.bind_some, Option.bind_none, fromBytes4_long _ h]
+    · rfl
+
+@[inherit_doc fieldsPacked_clip_sid]
+theorem fieldsPacked_clip_kk (f : Fmt) (sid kk xx pl tk cc : Option ByteArray) :
+    fieldsPacked f sid (clip kk) xx pl tk cc = fieldsPacked f sid kk xx pl tk cc := by
+  cases kk with
+  | none => rfl
+  | some b =>
+    rw [clip_some]
+    split
+    · rename_i h
+      obtain ⟨x, y, r, hl⟩ := two_of_long _ h
+      unfold fieldsPacked
+      simp only [Option.map_some, Option.map_none, hl]
+      generalize sid.bind (fun b => fromBytes4 b.data.toList) = a
+      cases a <;> rfl
+    · rfl
+
+@[inherit_doc fieldsPacked_clip_sid]
+theorem fieldsPacked_clip_xx (f : Fmt) (sid kk xx pl tk cc : Option ByteArray) :
+    fieldsPacked f sid kk (clip xx) pl tk cc = fieldsPacked f sid kk xx pl tk cc := by
+  cases xx with
+  | none => rfl
+  | some b =>
+    rw [clip_some]
+    split
+    · rename_i h
+      obtain ⟨x, y, r, hl⟩ := two_of_long _ h
+      unfold fieldsPacked
+      simp only [Option.map_some, Option.map_none, hl]
+      generalize sid.bind (fun b => fromBytes4 b.data.toList) = a
+      generalize kk.map (fun b => b.data.toList) = k
+      cases a with
+      | none => rfl
+      | some _ => rcases k with _ | _ | ⟨_, _ | ⟨_, _⟩⟩ <;> rfl
+    · rfl
+
+@[inherit_doc fieldsPacked_clip_sid]
+theorem fieldsPacked_clip_tk (f : Fmt) (sid kk xx pl tk cc : Option ByteArray) :
+    fieldsPacked f sid kk xx pl (clip tk) cc = fieldsPacked f sid kk xx pl tk cc := by
+  cases tk with
+  | none => rfl
+  | some b =>
+    rw [clip_some]
+    split
+    · rename_i h
+      have ht : b.data.toList.length ≠ tokenLen f := by
+        cases f <;> simp only [tokenLen] <;> omega
+      unfold fieldsPacked
+      simp only [Option.map_some, Option.map_none]
+      generalize sid.bind (fun b => fromBytes4 b.data.toList) = a
+      generalize kk.map (fun b => b.data.toList) = k
+      generalize xx.map (fun b => b.data.toList) = x
+      generalize cc.bind (fun b => fromBytes4 b.data.toList) = g
+      cases a with
+      | none => rfl
+      | some _ =>
+        rcases k with _ | _ | ⟨_, _ | ⟨_, _⟩⟩
+        case none => rfl
+        case some.nil => rfl
+        case some.cons.cons => rfl
+        rcases x with _ | _ | ⟨_, _ | ⟨_, _⟩⟩
+        case none => rfl
+        case some.nil => rfl
+        case some.cons.cons => rfl
+        cases pl with
+        | none => rfl
+        | some _ =>
+          cases g with
+          | none => rfl
+          | some _ =>
+            show _ = (if _ then _ else _)
+            simp only [ne_eq, ht, not_false_eq_true, ↓reduceIte]
+    · rfl
+
+/-- Clipping a hex field: none if it has more than 32 characters. -/
+theorem clip_hexB (l : List Char) : clip (hexB l) = if l.length > 32 then none else hexB l := by
+  unfold hexB
+  cases h : Hex.decode l with
+  | none => simp [clip]
+  | some d =>
+    have hlen := length_hexDecode l d h
+    rw [Option.map_some, clip_some, toList_toByteArray]
+    by_cases hl : l.length > 32
+    · have : d.length > 16 := by omega
+      simp only [hl, this, ↓reduceIte]
+    · have : ¬ d.length > 16 := by omega
+      simp only [hl, this, ↓reduceIte]
+
+/-- The payload field `r`, hex-decoded from the bytes. -/
+def unhexR (bs : ByteArray) (r : Nat × Nat) : Option ByteArray :=
+  if (r.2 - r.1) % 2 = 1 then none
+  else unhexAll bs ((r.2 - r.1) / 2) r.1 (ByteArray.emptyWithCapacity ((r.2 - r.1) / 2))
+
+/-- A field `r` other than the payload, hex-decoded from the bytes if it is short enough to
+be one. -/
+def shortR (bs : ByteArray) (r : Nat × Nat) : Option ByteArray :=
+  if r.2 - r.1 > 32 then none else unhexR bs r
+
+/-- `unhexR` is `Hex.decode` on the field. -/
+theorem unhexR_eq (bs : ByteArray) (r : Nat × Nat) (h : r.1 ≤ r.2 ∧ r.2 ≤ bs.size) :
+    unhexR bs r = hexB (seg bs r.1 r.2) :=
+  unhex_seg bs r.1 r.2 h.1 h.2
+
+/-- `shortR` is `Hex.decode` on the field, clipped. -/
+theorem shortR_eq (bs : ByteArray) (r : Nat × Nat) (h : r.1 ≤ r.2 ∧ r.2 ≤ bs.size) :
+    shortR bs r = clip (hexB (seg bs r.1 r.2)) := by
+  rw [clip_hexB, shortR, unhexR_eq bs r h, seg, List.length_map, length_segB bs h.2]
+
+/-- The fields after the tag, hex-decoded from the bytes: the payload in full, the others only
+if they are short. -/
+def fieldsOf (bs : ByteArray) : List (Nat × Nat) → List (Option ByteArray)
+  | [a, b, c, d, e] => [shortR bs a, shortR bs b, shortR bs c, unhexR bs d, shortR bs e]
+  | [a, b, c, d, e, f] =>
+    [shortR bs a, shortR bs b, shortR bs c, unhexR bs d, shortR bs e, shortR bs f]
+  | _ => []
+
+/-- `decodeTagged` gives the same on `fieldsOf` as on the hex-decoded fields. -/
+theorem decodeTagged_fieldsOf (bs : ByteArray) (t : List Char) (rs : List (Nat × Nat))
+    (h : ∀ r ∈ rs, r.1 ≤ r.2 ∧ r.2 ≤ bs.size) :
+    decodeTagged t (fieldsOf bs rs) = decodeTagged t (rs.map fun r => hexB (seg bs r.1 r.2)) := by
+  rcases rs with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, _ | ⟨e, _ | ⟨g, _ | ⟨g', rs⟩⟩⟩⟩⟩⟩⟩
+  case cons.cons.cons.cons.cons.nil =>
+    simp only [fieldsOf, List.map, shortR_eq bs a (h a (by simp)), shortR_eq bs b (h b (by simp)),
+      shortR_eq bs c (h c (by simp)), unhexR_eq bs d (h d (by simp)),
+      shortR_eq bs e (h e (by simp)), decodeTagged]
+    cases fmtOfTag t with
+    | none => rfl
+    | some f =>
+      cases f <;> first
+        | rfl
+        | simp only [fieldsPacked_clip_sid, fieldsPacked_clip_kk, fieldsPacked_clip_xx,
+            fieldsPacked_clip_cc]
+  case cons.cons.cons.cons.cons.cons.nil =>
+    simp only [fieldsOf, List.map, shortR_eq bs a (h a (by simp)), shortR_eq bs b (h b (by simp)),
+      shortR_eq bs c (h c (by simp)), unhexR_eq bs d (h d (by simp)),
+      shortR_eq bs e (h e (by simp)), shortR_eq bs g (h g (by simp)), decodeTagged]
+    cases fmtOfTag t with
+    | none => rfl
+    | some f =>
+      cases f <;> first
+        | rfl
+        | simp only [fieldsPacked_clip_sid, fieldsPacked_clip_kk, fieldsPacked_clip_xx,
+            fieldsPacked_clip_tk, fieldsPacked_clip_cc]
+  all_goals rfl
+
+/-- A tag has three characters. -/
+theorem fmtOfTag_length (t : List Char) (h : t.length ≠ 3) : fmtOfTag t = none := by
+  unfold fmtOfTag
+  have h1 : ∀ f, t ≠ tag f := by
+    intro f hf
+    subst hf
+    cases f <;> exact h rfl
+  simp only [h1, ↓reduceIte]
+
+/-- The tag field `r` as characters, if it has the length of a tag. -/
+def tagOf (bs : ByteArray) (r : Nat × Nat) : List Char :=
+  if r.2 - r.1 = 3 then (bs.extract r.1 r.2).data.toList.map asciiChar else []
+
+/-- `tagOf` names the same format as the field. -/
+theorem fmtOfTag_tagOf (bs : ByteArray) (r : Nat × Nat) (h : r.2 ≤ bs.size) :
+    fmtOfTag (tagOf bs r) = fmtOfTag (seg bs r.1 r.2) := by
+  unfold tagOf
+  split
+  · rw [data_extract_eq]; rfl
+  · rename_i hne
+    rw [fmtOfTag_length (seg bs r.1 r.2) (by rw [seg, List.length_map, length_segB bs h]; exact hne)]
+    rfl
+
+/-- `decodeTagged` only looks at the format the tag names. -/
+theorem decodeTagged_congr (t t' : List Char) (ds : List (Option ByteArray))
+    (h : fmtOfTag t = fmtOfTag t') : decodeTagged t ds = decodeTagged t' ds := by
+  unfold decodeTagged
+  rw [h]
 
 /-- Read one share from ASCII bytes without a list as long as the text; `none` if the bytes are
-not all ASCII, or the text is not one long field with short fields around it (then the caller
-uses `decodeShare`). What it returns is what `looksHex` and `decodeShare` return
-(`decodeAscii_eq`).
+not all ASCII (then the caller uses `decodeShare`). What it returns is what `looksHex` and
+`decodeShare` return (`decodeAscii_eq`).
 
 It follows `decodeShare`: trim (the ends found by `skipWs` and `skipWsEnd` are checked), decide
-between hex and words, check the length, cut at `-` (around the longest field, which is checked
-to have no `-`), and decode the fields: the long one from the bytes, the others as lists. -/
+between hex and words, check the length, count the `-` (anything but 5 or 6 is not a share), cut
+at them (the positions found by `dashes` are checked by `cutAt`), and decode the fields from the
+bytes. -/
 def decodeAscii (label : String) (bs : ByteArray) : Option (Bool × Except String PackedRecord) :=
   let n := bs.size
   if !allBytes (· < 128) bs n 0 then none else
@@ -513,23 +821,16 @@ def decodeAscii (label : String) (bs : ByteArray) : Option (Bool × Except Strin
   else if j - i > maxShareChars then
     some (true, .error s!"{label}: too long to be a qedshare share (secrets are at most 1 MiB)")
   else
-    let ab := longRun bs i j
-    let a := ab.1
-    let b := ab.2
-    if !(decide (i < a) && decide (a ≤ b) && decide (b ≤ j) && bs.get! (a - 1) == 45 &&
-        (decide (b = j) || bs.get! b == 45) && allBytes (· != 45) bs (b - a) a &&
-        decide ((a - i) + (j - b) ≤ smallText))
-    then none else
-    let F := splitDash ((bs.extract i (a - 1)).data.toList.map asciiChar)
-    let G := if b = j then [] else splitDash ((bs.extract (b + 1) j).data.toList.map asciiChar)
-    let pl := if (b - a) % 2 = 1 then none
-      else unhexAll bs ((b - a) / 2) a (ByteArray.emptyWithCapacity ((b - a) / 2))
-    match F with
-    | [] => none
-    | t :: F' =>
-      some (true, match decodeTagged t (F'.map hexB ++ pl :: G.map hexB) with
+    let d := countBytes (· == 45) bs (j - i) i 0
+    if d ≠ 5 ∧ d ≠ 6 then
+      some (true, .error s!"{label}: {describeDecodeError .badLayout}")
+    else
+    match cutAt bs j i (dashes bs i j) with
+    | some (t :: rs) =>
+      some (true, match decodeTagged (tagOf bs t) (fieldsOf bs rs) with
         | .ok p => .ok p
         | .error e => .error s!"{label}: {describeDecodeError e}")
+    | _ => none
 
 /-- **`decodeAscii` reads what `decodeShare` reads.** Whenever it gives an answer for the bytes
 of a text, that answer is whether the text is in the hex form (`looksHex`), and the packed
@@ -614,89 +915,37 @@ theorem decodeAscii_eq (label : String) (s : String) (r : Bool × Except String 
     simp only [decodeShare, htrim', hl, hlen, hgt, ↓reduceIte]
     rfl
   rename_i hle
+  have hcount : countBytes (· == 45) bs (j - i) i 0 = (seg bs i j).count '-' := by
+    rw [countBytes_seg _ bs (Nat.le_of_lt hij) hjn, seg,
+      count_dash_ascii _ fun b hb => hasc b (mem_segB hb)]
   split at h
-  case isTrue => exact absurd h (by simp)
-  rename_i hR
-  generalize longRun bs i j = ab at h hR
-  obtain ⟨a, b⟩ := ab
-  simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, Bool.or_eq_true,
-    decide_eq_true_eq, beq_iff_eq] at hR
-  obtain ⟨⟨⟨⟨⟨⟨hia, hab⟩, hbj⟩, hda⟩, hdb⟩, hP⟩, _⟩ := hR
-  have hP' : (segB bs a b).all (· != 45) = true := by
-    rw [← allBytes_seg _ bs hab (by omega)]; exact hP
-  have hsplit := splitDash_seg bs i a b j hasc hia hab hbj hjn hda hdb hP'
-  simp only [unhex_seg bs a b hab (by omega)] at h
+  case isTrue hd =>
+    have hbad := decodeChars_badLayout (seg bs i j) (by rw [length_splitDash, ← hcount]; omega)
+    rw [← Option.some.inj h, hl]
+    simp only [decodeShare, htrim', hl, hlen, hle, ↓reduceIte, Encoding.decode,
+      String.toList_ofList, hbad]
+    rfl
   split at h
-  case h_1 => exact absurd h (by simp)
-  rename_i t F' hF
-  rw [hF] at hsplit
-  have hT := decodeTagged_eq (seg bs i j) t
-    (F' ++ seg bs a b :: (if b = j then [] else splitDash (seg bs (b + 1) j)))
+  case h_2 => exact absurd h (by simp)
+  rename_i t rs hcut
+  obtain ⟨hsplit, hr⟩ := cutAt_eq bs j hasc hjn _ i _ hcut
+  have hT := decodeTagged_eq (seg bs i j) (seg bs t.1 t.2) (rs.map fun r => seg bs r.1 r.2)
     (by rw [hsplit]; rfl)
-  simp only [List.map_append, List.map_cons] at hT
+  rw [List.map_map] at hT
+  have hF := decodeTagged_fieldsOf bs (seg bs t.1 t.2) rs fun r hr' =>
+    ⟨(hr r (List.mem_cons_of_mem _ hr')).1,
+      Nat.le_trans (hr r (List.mem_cons_of_mem _ hr')).2 hjn⟩
+  have hTag := decodeTagged_congr _ _ (fieldsOf bs rs)
+    (fmtOfTag_tagOf bs t (Nat.le_trans (hr t (by simp)).2 hjn))
+  rw [hTag, hF] at h
+  change some (true, match decodeTagged (seg bs t.1 t.2)
+      (rs.map ((fun l => hexB l) ∘ fun r => seg bs r.1 r.2)) with
+    | .ok p => .ok p
+    | .error e => .error s!"{label}: {describeDecodeError e}") = some r at h
   rw [hT] at h
   rw [← Option.some.inj h, hl]
   simp only [decodeShare, htrim', hl, hlen, hle, ↓reduceIte, Encoding.decode,
     String.toList_ofList]
   cases decodeChars (seg bs i j) <;> rfl
-
-
-/-- The reader for text that is not a well-formed hex share: `decodeAscii` if it applies,
-`decodeShare` on lists otherwise (text with a byte that is not ASCII, or with more than one
-long field). -/
-def decodeOther (label : String) (s : String) : Bool × Except String PackedRecord :=
-  match decodeAscii label s.toUTF8 with
-  | some r => r
-  | none => readerSpec label s
-
-/-- `decodeOther` reads what `decodeShare` reads, packed. -/
-theorem decodeOther_eq (label s : String) : decodeOther label s = readerSpec label s := by
-  unfold decodeOther
-  split
-  · rename_i r h; exact decodeAscii_eq label s r h
-  · rfl
-
-/-- Read one share, hex or words, into a packed record, and say whether it is in the hex form.
-A well-formed hex share and any other ASCII text are read from their bytes; only text with
-other characters, or with more than one long field, is read by `decodeShare` on lists. Returns
-exactly what `looksHex` and `decodeShare` return, the record packed (`decodePackedForm_eq`). -/
-def decodePackedForm (label : String) (s : String) : Bool × Except String PackedRecord :=
-  decodeFormWith decodeOther label s
-
-/-- Read one share, hex or words, into a packed record. Returns exactly what `decodeShare`
-returns, packed (`decodePacked_eq`). -/
-def decodePacked (label : String) (s : String) : Except String PackedRecord :=
-  (decodePackedForm label s).2
-
-/-- **`decodePackedForm` reads what `decodeShare` reads, packed.** For every label and text, it
-returns whether the text is in the hex form (`looksHex`), and the packed record of the record
-`decodeShare` returns, or the same error. -/
-theorem decodePackedForm_eq (label s : String) :
-    decodePackedForm label s = (looksHex (trimWs s), (decodeShare label s).map packRecord) :=
-  decodeFormWith_eq decodeOther decodeOther_eq label s
-
-/-- **`decodePacked` reads what `decodeShare` reads, packed.** For every label and text,
-`decodePacked` returns the packed record of the record `decodeShare` returns, or the same
-error. -/
-theorem decodePacked_eq (label s : String) :
-    decodePacked label s = (decodeShare label s).map packRecord := by
-  rw [decodePacked, decodePackedForm_eq]
-
-/-- `decodePackedForm` on the UTF-8 bytes of the text: what the executable calls, so that the
-text is never copied into a `String` (`decodeBytes_eq`). Only the fallback to `decodeShare`
-builds the string. -/
-def decodeBytes (label : String) (bs : ByteArray) (h : bs.IsValidUTF8) :
-    Bool × Except String PackedRecord :=
-  decodeFormB (fun _ =>
-    match decodeAscii label bs with
-    | some r => r
-    | none => readerSpec label (String.ofByteArray bs h)) label bs
-
-/-- **`decodeBytes` is `decodePackedForm` on the text with those bytes**, so it returns what
-`looksHex` and `decodeShare` return for that text. -/
-theorem decodeBytes_eq (label : String) (bs : ByteArray) (h : bs.IsValidUTF8) :
-    decodeBytes label bs h = readerSpec label (String.ofByteArray bs h) := by
-  rw [readerSpec, ← decodePackedForm_eq]
-  rfl
 
 end QedShare.Cli

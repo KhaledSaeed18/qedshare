@@ -1,4 +1,4 @@
-import QedShareCli.AsciiDecode
+import QedShareCli.Utf8Decode
 
 /-!
 # `info` and `convert` on byte arrays
