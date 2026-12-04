@@ -1,4 +1,4 @@
-import QedShareCli.FastDecode
+import QedShareCli.AsciiDecode
 import QedShareCli.FastUntag
 
 /-!

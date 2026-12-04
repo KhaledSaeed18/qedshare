@@ -101,6 +101,25 @@ def fastCombineAgrees (inputs : List (String × String)) (wantOk : Bool := true)
     | .error a, .error b => !wantOk && a == b
     | _, _ => false)
 
+/-- Run `decodePackedForm` (what the executable calls) and `looksHex` and `decodeShare` (what
+the theorems are about) on the same text: `true` if they agree. (`decodePackedForm_eq` proves
+they always do; this checks the compiled code, here on texts long enough for `decodeAscii`.) -/
+def readerAgrees (s : String) : Bool :=
+  let (hex, d) := decodePackedForm "l" s
+  hex == looksHex (trimWs s) &&
+    match d, decodeShare "l" s with
+    | .ok p, .ok r => p.setId == r.setId && p.k == r.k && p.x == r.share.x &&
+        p.fmt == r.fmt && p.token == r.token && p.ys == r.share.ys
+    | .error a, .error b => a == b
+    | _, _ => false
+
+/-- Hex shares of a 12 kB secret (24,000 hex digits each), in the three formats. -/
+def bigShares (fmt : Encoding.Fmt) : List String :=
+  sharesOf .hex 2 2 (randBytes 91 12000).1 92 fmt
+
+/-- Replace character `i` of `s` by `c`. -/
+def setChar (s : String) (i : Nat) (c : Char) : String := String.ofList (s.toList.set i c)
+
 /-- Run `describeSharesBytes` and `convertSharesBytes` (what the executable calls) and
 `describeShares` and `convertShares` (what the theorems are about) on the same share strings.
 `true` if each pair gives the same result. (`describeSharesBytes_eq` and `convertSharesBytes_eq`
@@ -360,6 +379,30 @@ def cases : List TestCase :=
         damage sharesA[0]! (sharesA[0]!.length - 1), " \t" ++ damage sharesC[1]! 25 ++ "\r\n",
         "\n" ++ damage sharesC1[0]! 21, damage sharesC2[0]! 22 ++ " "] :
           List String).all (fastDecodeAgrees · false)⟩,
+    ⟨"reader = decodeShare on long texts: well-formed, upper case, padded",
+      [Encoding.Fmt.v1, .v2, .v3].all fun fmt =>
+        let s := (bigShares fmt)[0]!
+        let up := "qs" ++ ((s.drop 2).toString.map Char.toUpper)
+        readerAgrees s && readerAgrees up && readerAgrees (" \t" ++ up ++ "\r\n") &&
+          readerAgrees (setChar s 9000 'A') && readerAgrees (s.map Char.toUpper)⟩,
+    ⟨"reader = decodeShare on long texts: the same errors",
+      let s := (bigShares .v3)[1]!
+      let n := s.length
+      ([(s.take 20000).toString, (s.take 20001).toString, (s.drop 1).toString,
+        (s.drop 30).toString, setChar s 9000 'z', setChar s 9000 ' ', setChar s 9000 '-',
+        setChar s 9000 'é', setChar s 2 '4', setChar s 0 'x', setChar s 3 'a', setChar s 5 'g',
+        setChar s 12 'a', setChar s 13 '-', setChar s (n - 9) 'a', setChar s (n - 3) 'q',
+        setChar s (n - 42) '0', setChar s (n - 20) 'g', s ++ "-00", s ++ "-", "-" ++ s,
+        s.replace "-" "", s.replace "-" " ", s.replace "qs3" "qs1", s.replace "qs3" "qs2",
+        (bigShares .v1)[0]!.replace "qs1" "qs3", (bigShares .v2)[0]!.replace "qs2" "qs1",
+        s ++ s, s ++ "-" ++ s, s ++ "\n" ++ s, s ++ " x", "x " ++ s, s ++ "\u00a0",
+        (s.take 20000).toString ++ (s.drop 20001).toString, "qs3-" ++ (s.drop 30).toString,
+        String.ofList (List.replicate 20000 ' '), String.ofList (List.replicate 20000 'a'),
+        String.ofList (List.replicate 20000 '-'), " " ++ String.ofList (List.replicate 20000 '-'),
+        String.ofList (List.replicate 20000 'a') ++ "-" ++ String.ofList (List.replicate 20000 'b'),
+        "qs3-" ++ String.ofList (List.replicate 20000 'a'), wordsA[0]! ++
+        String.ofList (List.replicate 20000 ' '), String.ofList (List.replicate 9000 'a') ++ " " ++
+        String.ofList (List.replicate 9000 'b')] : List String).all readerAgrees⟩,
     ⟨"fast combine path = recoverSecret: hex, words, mixed, more than k shares, old formats",
       fastCombineAgrees [("a", sharesA[2]!), ("b", sharesA[0]!)] &&
         fastCombineAgrees [("a", wordsA[0]!), ("b", wordsA[1]!)] &&

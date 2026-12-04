@@ -130,6 +130,12 @@ theorem packRecord_record (p : PackedRecord) : packRecord p.record = p := by
   simp [packRecord, PackedRecord.record, PackedRecord.share, PackedRecord.ys, List.map_map,
     Function.comp_def]
 
+/-- Unpacking a packed record gives the record back. -/
+theorem record_packRecord (r : ShareRecord) : (packRecord r).record = r := by
+  obtain ⟨setId, k, ⟨x, ys⟩, fmt, token⟩ := r
+  simp [packRecord, PackedRecord.record, PackedRecord.share, PackedRecord.ys, List.map_map,
+    Function.comp_def]
+
 /-- `mapM` in `Except` of a function followed by a map is `mapM` of the function, then the map
 on every result. -/
 theorem mapM_map {α β γ ε : Type} (f : α → Except ε β) (g : β → γ) (l : List α) :

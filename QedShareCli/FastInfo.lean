@@ -1,4 +1,4 @@
-import QedShareCli.FastDecode
+import QedShareCli.AsciiDecode
 
 /-!
 # `info` and `convert` on byte arrays
@@ -52,12 +52,6 @@ def convertSharesBytes (form : ShareForm) (inputs : List (String × String)) :
       | .words => (Mnemonic.encode p.record).toUTF8)
 
 /-! ## Equality with the list versions -/
-
-/-- Unpacking a packed record gives the record back. -/
-theorem record_packRecord (r : ShareRecord) : (packRecord r).record = r := by
-  obtain ⟨setId, k, ⟨x, ys⟩, fmt, token⟩ := r
-  simp [packRecord, PackedRecord.record, PackedRecord.share, PackedRecord.ys, List.map_map,
-    Function.comp_def]
 
 /-- What `info` reads is the same from the packed record. -/
 theorem infoPacked_packRecord (r : ShareRecord) : infoPacked (packRecord r) = infoOf r := by

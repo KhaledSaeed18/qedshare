@@ -16,7 +16,8 @@ that checksum, and `decodeShare_encodeCharsCrc` says what `decodeShare` does wit
 the record if the checksum is the record's, and the checksum error otherwise.
 
 Anything else (word shares, upper-case hex, text that is not laid out as a share) goes to
-`decodeShare` itself. `decodePacked_eq` proves that both branches return exactly what
+another reader, given as an argument: `decodeAscii` for ASCII text and `decodeShare` itself for
+the rest (`AsciiDecode`). `decodeFormWith_eq` proves that both branches return exactly what
 `decodeShare` returns, packed.
 -/
 
@@ -107,11 +108,17 @@ def parsePacked (bs : ByteArray) (o : Nat) : Option (PackedRecord × UInt32) := 
 /-- Space, tab, carriage return or line feed: the bytes of the characters `trimWs` removes. -/
 def isWsByte (b : UInt8) : Bool := b == 32 || b == 9 || b == 13 || b == 10
 
+/-- What a reader of shares into packed records has to return: whether the text is in the hex
+form (`looksHex`), and the packed record `decodeShare` returns, or its error. -/
+def readerSpec (label : String) (s : String) : Bool × Except String PackedRecord :=
+  (looksHex (trimWs s), (decodeShare label s).map packRecord)
+
 /-- Read one share, hex or words, into a packed record, and say whether it is in the hex form.
 Text laid out as a hex share, with whitespace around it, is read from its bytes (also when its
-checksum does not match); everything else by `decodeShare`. Returns exactly what `looksHex` and
-`decodeShare` return, the record packed (`decodePackedForm_eq`). -/
-def decodePackedForm (label : String) (s : String) : Bool × Except String PackedRecord :=
+checksum does not match); everything else by `other`. Returns `readerSpec` if `other` does
+(`decodeFormWith_eq`). -/
+def decodeFormWith (other : String → String → Bool × Except String PackedRecord)
+    (label : String) (s : String) : Bool × Except String PackedRecord :=
   let bs := s.toUTF8
   let o := skipWs bs bs.size 0
   match parsePacked bs o with
@@ -124,13 +131,8 @@ def decodePackedForm (label : String) (s : String) : Bool × Except String Packe
         rest.data.toList.all isWsByte = true then
       (true, if checksumPacked p = crc then .ok p
         else .error s!"{label}: {describeDecodeError .badChecksum}")
-    else (looksHex (trimWs s), (decodeShare label s).map packRecord)
-  | none => (looksHex (trimWs s), (decodeShare label s).map packRecord)
-
-/-- Read one share, hex or words, into a packed record. Returns exactly what `decodeShare`
-returns, packed (`decodePacked_eq`). -/
-def decodePacked (label : String) (s : String) : Except String PackedRecord :=
-  (decodePackedForm label s).2
+    else other label s
+  | none => other label s
 
 /-! ## `decodePacked = decodeShare`, packed -/
 
@@ -371,18 +373,20 @@ theorem looksHex_encodeCharsCrc (r : ShareRecord) (crc : UInt32) :
     rw [List.any_eq_false]; intro c hc; simp [hexCrc_not_ws r crc c hc]
   simp [looksHex, hany, hdash]
 
-/-- **`decodePackedForm` reads what `decodeShare` reads, packed.** For every label and text, it
-returns whether the text is in the hex form (`looksHex`), and the packed record of the record
-`decodeShare` returns, or the same error. -/
-theorem decodePackedForm_eq (label s : String) :
-    decodePackedForm label s = (looksHex (trimWs s), (decodeShare label s).map packRecord) := by
-  unfold decodePackedForm
+/-- **`decodeFormWith` reads what `decodeShare` reads, packed**, if the reader it is given for
+the other texts does. For every label and text, it returns whether the text is in the hex form
+(`looksHex`), and the packed record of the record `decodeShare` returns, or the same error. -/
+theorem decodeFormWith_eq (other : String → String → Bool × Except String PackedRecord)
+    (hother : ∀ label s, other label s = readerSpec label s) (label s : String) :
+    decodeFormWith other label s = readerSpec label s := by
+  unfold decodeFormWith
   simp only []
   split
-  case h_2 => rfl
+  case h_2 => exact hother label s
   rename_i p crc _
   split
-  case isFalse => rfl
+  case isFalse => exact hother label s
+  unfold readerSpec
   rename_i h
   obtain ⟨htok, hmax, hbs, hpre, hws⟩ := h
   generalize hpreDef : (s.toUTF8.extract 0 (skipWs s.toUTF8 s.toUTF8.size 0)) = pre at hbs hpre
@@ -412,12 +416,5 @@ theorem decodePackedForm_eq (label s : String) :
     (by simpa [PackedRecord.record, PackedRecord.share, PackedRecord.ys] using hmax),
     checksumPacked_eq]
   split <;> simp [Except.map, packRecord_record]
-
-/-- **`decodePacked` reads what `decodeShare` reads, packed.** For every label and text,
-`decodePacked` returns the packed record of the record `decodeShare` returns, or the same
-error. -/
-theorem decodePacked_eq (label s : String) :
-    decodePacked label s = (decodeShare label s).map packRecord := by
-  rw [decodePacked, decodePackedForm_eq]
 
 end QedShare.Cli
