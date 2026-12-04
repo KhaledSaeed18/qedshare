@@ -92,19 +92,27 @@ partial def readUpTo (stream : IO.FS.Stream) (limit : Nat) : IO ByteArray := do
     if chunk.isEmpty then return acc else loop (acc ++ chunk)
   loop .empty
 
-/-- Loop for `streamLines`. -/
+/-- Loop for `streamLines`. `reserved` says that the bytes kept for the current line already
+have room for a whole share. -/
 partial def streamLinesLoop (stream : IO.FS.Stream) (onLine : Nat → ByteArray → IO Unit)
-    (st : LineCut) : IO LineCut := do
-  let chunk ← stream.read (1024 * 1024)
+    (st : LineCut) (reserved : Bool) : IO LineCut := do
+  -- Small chunks: a chunk full of line feeds gives one line for each of them.
+  let chunk ← stream.read 65536
   if chunk.isEmpty then return st
   let (st, lines) := st.feed chunk
   for (n, l) in lines do onLine n l
-  streamLinesLoop stream onLine st
+  let reserved := reserved && lines.isEmpty
+  if !reserved && st.buf.size ≥ 32768 then
+    -- A long line: move what is kept of it into an array with room for the longest share, so
+    -- that the chunks that follow are added in place. The bytes kept are the same.
+    let room := ByteArray.emptyWithCapacity (maxShareChars + 2 * 65536)
+    streamLinesLoop stream onLine { st with buf := room ++ st.buf } true
+  else streamLinesLoop stream onLine st reserved
 
 /-- Read the stream to its end and call `onLine` with each line (its number, counting from 1,
 and its bytes without the line feed), one at a time: the stream is never held as a whole. -/
 def streamLines (stream : IO.FS.Stream) (onLine : Nat → ByteArray → IO Unit) : IO Unit := do
-  let st ← streamLinesLoop stream onLine {}
+  let st ← streamLinesLoop stream onLine {} false
   let (n, l) := st.finish
   onLine n l
 
@@ -184,23 +192,31 @@ def runSplit (k n : Nat) (input : Option String) (outDir : Option String) (form 
 characters), so it is read line by line instead of as a whole. -/
 def streamFileBytes : Nat := maxShareChars + 65536
 
-/-- Read the shares from the files (one share each, or one per line), or one per non-blank line
-of stdin, and read each of them with `read` (given its label and the UTF-8 bytes of its text).
-Only what `read` returns is kept, not the text: each file is read before the next one is opened,
-and stdin, or a large file with one hex share per line, is read one line at a time.
+/-- Go through the shares in the files (one share each, or one per line), or one per non-blank
+line of stdin, and call `emit` with each of them (its label and the UTF-8 bytes of its text), in
+the order and with the labels of `stdinShares` and `fileShares`.
 
-The result is `read` applied to every labelled share, in the order and with the labels of
-`stdinShares` and `fileShares`: what the `…Bytes` functions of `FastCombine` and `FastInfo` take
-apart the same way. -/
-def readSharesWith {α : Type} (files : List String)
-    (read : String → (bs : ByteArray) → bs.IsValidUTF8 → α) : IO (List (String × α)) := do
-  let out ← IO.mkRef (#[] : Array (String × α))
-  -- Read each non-blank line of the stream as one share.
+The input is never held as a whole where that can be avoided: each file is read before the next
+one is opened, and stdin is read one line at a time. A regular file is looked at line by line
+first, and then read line by line too if that pass shows how `fileShareRanges` would cut it:
+
+* no line that is not blank: the file reads like empty text;
+* one such line: that line is the file's share;
+* several, all looking like hex shares: each line is a share;
+* several, not all looking like hex shares, and more text than a word share can have: the file
+  as a whole is not a share (it is not hex text, because it has a line feed inside, and it is
+  too long for words). So each line is a share if at least one of them reads as a share, and
+  otherwise the file is one share, which is read as a whole to say what is wrong with it.
+
+Any other file (a word share wrapped over several lines, or something that is not a regular
+file) is read as a whole and cut by `fileShareRanges`. -/
+def forShares (files : List String)
+    (emit : String → (bs : ByteArray) → bs.IsValidUTF8 → IO Unit) : IO Unit := do
+  -- Call `emit` on each non-blank line of the stream.
   let perLine (stream : IO.FS.Stream) (label : Nat → String) (notText : IO.Error) : IO Unit :=
     streamLines stream fun n line => do
       if !isBlankBytes line then
-        if h : line.IsValidUTF8 then
-          out.modify (·.push (label n, read (label n) line h))
+        if h : line.IsValidUTF8 then emit (label n) line h
         else throw notText
   if files.isEmpty then
     perLine (← IO.getStdin) (fun n => s!"stdin line {n}")
@@ -209,40 +225,71 @@ def readSharesWith {α : Type} (files : List String)
     for f in files do
       let path := System.FilePath.mk f
       let notText := IO.userError s!"{f} is not a text file, so it does not hold a share"
-      -- A large regular file is looked at line by line first: if it has several lines and all
-      -- look like hex shares, each line is a share (as in `fileShareRanges`).
-      let large ← try
-          let md ← path.metadata
-          pure (md.type == .file && md.byteSize.toNat > streamFileBytes)
-        catch _ => pure false
-      let mut lines := 0
-      let mut allHex := true
-      let mut isText := true
-      if large then
-        let seen ← IO.mkRef (0, true, true)
+      let lineLabel := fun (n : Nat) => s!"{f} line {n}"
+      let regular ← try pure ((← path.metadata).type == .file) catch _ => pure false
+      let eachLine (act : Nat → ByteArray → IO Unit) : IO Unit :=
         withFile "read" f do
-          streamLines (IO.FS.Stream.ofHandle (← IO.FS.Handle.mk path .read)) fun _ line => do
-            if !isBlankBytes line then
-              seen.modify fun (count, hex, text) =>
-                (count + 1, hex && looksHexBytes line, text && line.validateUTF8)
-        (lines, allHex, isText) := (← seen.get)
-        if !isText then throw notText
-      if large && lines ≥ 2 && allHex then
+          streamLines (IO.FS.Stream.ofHandle (← IO.FS.Handle.mk path .read)) act
+      let reread (label : Nat → String) : IO Unit :=
         withFile "read" f do
-          perLine (IO.FS.Stream.ofHandle (← IO.FS.Handle.mk path .read))
-            (fun n => s!"{f} line {n}") notText
-      else
+          perLine (IO.FS.Stream.ofHandle (← IO.FS.Handle.mk path .read)) label notText
+      let readWhole : IO ByteArray := do
         let bs ← withFile "read" f (IO.FS.readBinFile path)
         if !bs.validateUTF8 then throw notText
+        pure bs
+      -- The file as `fileShareRanges` cuts it.
+      let whole : IO Unit := do
+        let bs ← readWhole
         -- `decodeBytes` succeeds exactly when `decodeShare` does (`decodeBytes_eq`).
         let isShare (label : String) (a b : Nat) : Bool :=
           let slice := bs.extract a b
           if h : slice.IsValidUTF8 then (decodeBytes label slice h).2.toBool else false
         for (label, a, b) in fileShareRanges isShare f bs do
           let slice := if a == 0 && b == bs.size then bs else bs.extract a b
-          if h : slice.IsValidUTF8 then
-            out.modify (·.push (label, read label slice h))
+          if h : slice.IsValidUTF8 then emit label slice h
           else throw notText
+      if !regular then whole
+      else
+        -- First pass: the number of non-blank lines, whether all of them look like hex
+        -- shares, whether all are text, and how many bytes they have without the whitespace
+        -- around each.
+        let seen ← IO.mkRef (0, true, true, 0)
+        eachLine fun _ line => do
+          if !isBlankBytes line then
+            seen.modify fun (count, hex, text, bytes) =>
+              (count + 1, hex && looksHexBytes line, text && line.validateUTF8,
+                bytes + (skipWsEnd line line.size line.size - skipWs line line.size 0))
+        let (lines, allHex, isText, textBytes) ← seen.get
+        if !isText then throw notText
+        if lines == 0 then
+          if h : ByteArray.empty.IsValidUTF8 then emit f ByteArray.empty h else throw notText
+        else if lines == 1 then reread fun _ => f
+        else if allHex then reread lineLabel
+        else if textBytes > 4 * maxWordShareChars then
+          -- Does a line read as a share? (`decodeBytes` succeeds exactly when `decodeShare`
+          -- does, `decodeBytes_eq`.)
+          let found ← IO.mkRef false
+          eachLine fun n line => do
+            if !(← found.get) && !isBlankBytes line then
+              if h : line.IsValidUTF8 then
+                if (decodeBytes (lineLabel n) line h).2.toBool then found.set true
+          if ← found.get then reread lineLabel
+          else
+            let bs ← readWhole
+            let slice := if bomSize bs == 0 then bs else bs.extract (bomSize bs) bs.size
+            if h : slice.IsValidUTF8 then emit f slice h else throw notText
+        else whole
+
+/-- Read the shares (see `forShares`) and read each of them with `read`. Only what `read`
+returns is kept, not the text.
+
+The result is `read` applied to every labelled share, in the order and with the labels of
+`stdinShares` and `fileShares`: what the `…Bytes` functions of `FastCombine` and `FastInfo` take
+apart the same way. -/
+def readSharesWith {α : Type} (files : List String)
+    (read : String → (bs : ByteArray) → bs.IsValidUTF8 → α) : IO (List (String × α)) := do
+  let out ← IO.mkRef (#[] : Array (String × α))
+  forShares files fun label bs h => out.modify (·.push (label, read label bs h))
   return (← out.get).toList
 
 /-- Run `combine`. -/
@@ -264,19 +311,47 @@ def runCombine (files : List String) (out : Option String) : IO Unit := do
       withFile "write" path (writePrivate (System.FilePath.mk path) bytes)
       IO.eprintln s!"wrote the secret ({bytes.size} bytes) to {path}"
 
-/-- Run `convert`. -/
+/-- Whether every path is a regular file, which can be read a second time. -/
+def allRegularFiles (files : List String) : IO Bool :=
+  files.allM fun f => do
+    try pure ((← (System.FilePath.mk f).metadata).type == .file) catch _ => pure false
+
+/-- Run `convert`. Nothing is printed unless every share can be converted.
+
+Shares in regular files are read twice: once to check that every one converts, and once more to
+print each converted share as soon as it is made, so that no output is held. (If a file changes
+between the two, the second pass stops with the error, after the shares before it.) Shares on
+stdin, or in something that can be read only once, are converted once and their output is held
+until the last one is read. -/
 def runConvert (form : ShareForm) (files : List String) : IO Unit := do
-  -- `convertDecoded` on the shares converted one by one is `convertSharesBytes`, which is
-  -- `convertShares` (`convertSharesBytes_eq`), with each share as its UTF-8 bytes.
-  let converted ← readSharesWith files fun l bs h => convertPacked form l (decodeBytes l bs h).2
-  match convertDecoded (converted.map (·.2)) with
-  | .error msg => throw (IO.userError msg)
-  | .ok shares =>
-    let stdout ← IO.getStdout
-    for s in shares do
-      stdout.write s
-      stdout.putStr "\n"
-    stdout.flush
+  let stdout ← IO.getStdout
+  let convert := fun (l : String) (bs : ByteArray) (h : bs.IsValidUTF8) =>
+    convertPacked form l (decodeBytes l bs h).2
+  if !files.isEmpty && (← allRegularFiles files) then
+    -- `convertDecoded` only looks at whether each share converted, so the outputs of the first
+    -- pass are dropped as they are made.
+    let checked ← readSharesWith files fun l bs h => (convert l bs h).map fun _ => ByteArray.empty
+    match convertDecoded (checked.map (·.2)) with
+    | .error msg => throw (IO.userError msg)
+    | .ok _ =>
+      forShares files fun l bs h => do
+        match convert l bs h with
+        | .error msg => throw (IO.userError msg)
+        | .ok s =>
+          stdout.write s
+          stdout.putStr "\n"
+      stdout.flush
+  else
+    -- `convertDecoded` on the shares converted one by one is `convertSharesBytes`, which is
+    -- `convertShares` (`convertSharesBytes_eq`), with each share as its UTF-8 bytes.
+    let converted ← readSharesWith files convert
+    match convertDecoded (converted.map (·.2)) with
+    | .error msg => throw (IO.userError msg)
+    | .ok shares =>
+      for s in shares do
+        stdout.write s
+        stdout.putStr "\n"
+      stdout.flush
 
 /-- Run `verify`. -/
 def runVerify (files : List String) : IO Unit := do
