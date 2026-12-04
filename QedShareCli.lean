@@ -7,6 +7,7 @@ import QedShareCli.Packed
 import QedShareCli.FastDecode
 import QedShareCli.FastUntag
 import QedShareCli.FastCombine
+import QedShareCli.FastInfo
 
 /-!
 # QedShareCli

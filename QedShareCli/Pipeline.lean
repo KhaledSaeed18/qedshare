@@ -288,34 +288,48 @@ def fmtName (fmt : Fmt) : String := String.ofList (tag fmt)
 /-- A set id as 8 hex digits, as in the hex form of a share. -/
 def setIdHex (setId : UInt32) : String := String.ofList (Hex.encode (Crc32.toBytes setId))
 
-/-- What one share says about itself. Everything here is written in the clear in the share, so
-none of it is secret. -/
-def describeRecord (isHex : Bool) (r : ShareRecord) : String :=
-  let extra := tagBytes r.fmt r.k.toNat
-  let size := if r.share.ys.length < extra then
-      s!"payload of {bytesText r.share.ys.length} (too short for {fmtName r.fmt})"
-    else s!"secret of {bytesText (r.share.ys.length - extra)}"
-  s!"{fmtName r.fmt} {if isHex then "hex" else "word"} share, set {setIdHex r.setId}, \
-    index {r.share.x.val.toNat}, threshold {r.k.toNat}, {size}"
+/-- What `info` reads from one share: everything except the payload bytes, of which only the
+number is kept. All of it is written in the clear in the share, so none of it is secret. -/
+structure ShareInfo where
+  /-- The share format. -/
+  fmt : Fmt
+  /-- The threshold of the split. -/
+  k : UInt8
+  /-- The share index. -/
+  x : GF256
+  /-- The set id. -/
+  setId : UInt32
+  /-- The number of payload bytes. -/
+  len : Nat
 
-/-- Describe each share (`info`), then say whether there are enough of them. Unlike `combine`,
-this keeps going past a share that cannot be read; the `Bool` is `false` if there was one.
-Nothing is combined, so no secret is rebuilt, and whether the shares fit together is not checked
-(`verifyShares` does that). -/
-def describeShares (inputs : List (String × String)) : Except String (List String × Bool) := do
-  if inputs.isEmpty then throw "no shares given"
-  let decoded := inputs.map fun (label, s) => (label, looksHex (trimWs s), decodeShare label s)
+/-- What `info` reads from a share record. -/
+def infoOf (r : ShareRecord) : ShareInfo := ⟨r.fmt, r.k, r.share.x, r.setId, r.share.ys.length⟩
+
+/-- What one share says about itself. -/
+def describeInfo (isHex : Bool) (r : ShareInfo) : String :=
+  let extra := tagBytes r.fmt r.k.toNat
+  let size := if r.len < extra then
+      s!"payload of {bytesText r.len} (too short for {fmtName r.fmt})"
+    else s!"secret of {bytesText (r.len - extra)}"
+  s!"{fmtName r.fmt} {if isHex then "hex" else "word"} share, set {setIdHex r.setId}, \
+    index {r.x.val.toNat}, threshold {r.k.toNat}, {size}"
+
+/-- The lines of `info` for shares already read (label, whether in the hex form, and what was
+read or the error): one line per share, then whether there are enough of them. The `Bool` is
+`false` if a share could not be read. -/
+def describeInfos (decoded : List (String × Bool × Except String ShareInfo)) :
+    List String × Bool :=
   let lines := decoded.map fun (label, isHex, d) =>
     match d with
-    | .ok r => s!"{label}: {describeRecord isHex r}"
+    | .ok r => s!"{label}: {describeInfo isHex r}"
     | .error msg => msg
   let records := decoded.filterMap fun (_, _, d) => d.toOption
-  let allRead := records.length == inputs.length
+  let allRead := records.length == decoded.length
   let summary := match records with
     | [] => "no readable share"
     | first :: _ =>
       if records.all fun r => r.setId == first.setId && r.k == first.k && r.fmt == first.fmt then
-        let have_ := (records.map (·.share.x)).eraseDups.length
+        let have_ := (records.map (·.x)).eraseDups.length
         let k := first.k.toNat
         let count := if have_ == 1 then "1 share" else s!"{have_} different shares"
         if have_ ≥ k then
@@ -325,7 +339,16 @@ def describeShares (inputs : List (String × String)) : Except String (List Stri
             secret (threshold {k})"
       else
         "the shares are not all from the same split (set id, threshold or format differ)"
-  pure (lines ++ [summary], allRead)
+  (lines ++ [summary], allRead)
+
+/-- Describe each share (`info`), then say whether there are enough of them. Unlike `combine`,
+this keeps going past a share that cannot be read; the `Bool` is `false` if there was one.
+Nothing is combined, so no secret is rebuilt, and whether the shares fit together is not checked
+(`verifyShares` does that). -/
+def describeShares (inputs : List (String × String)) : Except String (List String × Bool) := do
+  if inputs.isEmpty then throw "no shares given"
+  pure (describeInfos (inputs.map fun (label, s) =>
+    (label, looksHex (trimWs s), (decodeShare label s).map infoOf)))
 
 /-! ## From input text to share strings -/
 

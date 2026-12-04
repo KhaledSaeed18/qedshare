@@ -3,6 +3,7 @@ import QedShareCli.Args
 import QedShareCli.Pipeline
 import QedShareCli.Fast
 import QedShareCli.FastCombine
+import QedShareCli.FastInfo
 
 /-!
 # Command-line entry point
@@ -205,9 +206,16 @@ def runCombine (files : List String) (out : Option String) : IO Unit := do
 
 /-- Run `convert`. -/
 def runConvert (form : ShareForm) (files : List String) : IO Unit := do
-  match convertShares form (← readShares files) with
+  -- `convertSharesBytes` is `convertShares` (`convertSharesBytes_eq`), with each share as its
+  -- UTF-8 bytes.
+  match convertSharesBytes form (← readShares files) with
   | .error msg => throw (IO.userError msg)
-  | .ok shares => for s in shares do IO.println s
+  | .ok shares =>
+    let stdout ← IO.getStdout
+    for s in shares do
+      stdout.write s
+      stdout.putStr "\n"
+    stdout.flush
 
 /-- Run `verify`. -/
 def runVerify (files : List String) : IO Unit := do
@@ -219,7 +227,8 @@ def runVerify (files : List String) : IO Unit := do
 /-- Run `info`. Every share is described, also when some cannot be read; that case is still an
 error (exit code 1). -/
 def runInfo (files : List String) : IO Unit := do
-  match describeShares (← readShares files) with
+  -- `describeSharesBytes` is `describeShares` (`describeSharesBytes_eq`).
+  match describeSharesBytes (← readShares files) with
   | .error msg => throw (IO.userError msg)
   | .ok (lines, allRead) =>
     for l in lines do IO.println l

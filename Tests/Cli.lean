@@ -2,6 +2,7 @@ import QedShareCli.Args
 import QedShareCli.Pipeline
 import QedShareCli.Fast
 import QedShareCli.FastCombine
+import QedShareCli.FastInfo
 import Tests.Harness
 import Tests.Rng
 
@@ -93,6 +94,21 @@ def fastCombineAgrees (inputs : List (String × String)) (wantOk : Bool := true)
   (match verifySharesBytes inputs, verifyShares inputs with
     | .ok a, .ok b => wantOk && a == b
     | .error a, .error b => !wantOk && a == b
+    | _, _ => false)
+
+/-- Run `describeSharesBytes` and `convertSharesBytes` (what the executable calls) and
+`describeShares` and `convertShares` (what the theorems are about) on the same share strings.
+`true` if each pair gives the same result. (`describeSharesBytes_eq` and `convertSharesBytes_eq`
+prove they always agree; this checks the compiled code.) -/
+def fastInfoAgrees (inputs : List (String × String)) : Bool :=
+  (match describeSharesBytes inputs, describeShares inputs with
+    | .ok a, .ok b => a == b
+    | .error a, .error b => a == b
+    | _, _ => false) &&
+  ([ShareForm.hex, ShareForm.words].all fun form =>
+    match convertSharesBytes form inputs, convertShares form inputs with
+    | .ok a, .ok b => a == b.map String.toUTF8
+    | .error a, .error b => a == b
     | _, _ => false)
 
 /-- Run `decodePacked` (what the executable calls) and `decodeShare` (what the theorems are
@@ -345,6 +361,28 @@ def cases : List TestCase :=
           ("d", sharesC[3]!)] false &&
         errContains (recoverSecretBytes [("b", sharesC[1]!), ("forged.txt", forgedC),
           ("c", sharesC[2]!), ("d", sharesC[3]!)]) "forged.txt is the odd one out"⟩,
+    ⟨"fast combine path = recoverSecret: old formats with a damaged or forged share",
+      ([Encoding.Fmt.v1, Encoding.Fmt.v2].all fun fmt =>
+        let inputs := [("c", cancelOn fmt), ("h4", (gapShares fmt).1[3]!),
+          ("h3", (gapShares fmt).1[2]!)]
+        fastCombineAgrees inputs true || fastCombineAgrees inputs false) &&
+        fastCombineAgrees [("a", sharesC1[0]!), ("b", sharesC2[1]!)] false &&
+        fastCombineAgrees [("a", sharesC1[0]!)] false &&
+        fastCombineAgrees [("f", forgedC2), ("b", sharesC2[1]!)] false &&
+        (fastCombineAgrees [("f", forgedC1), ("b", sharesC1[1]!)] true ||
+          fastCombineAgrees [("f", forgedC1), ("b", sharesC1[1]!)] false) &&
+        fastCombineAgrees [("f", forgedC1), ("b", sharesC1[1]!), ("c", sharesC1[2]!)] false⟩,
+    ⟨"fast info and convert = describeShares and convertShares",
+      fastInfoAgrees [("a", sharesA[0]!), ("w", wordsA[2]!)] &&
+        fastInfoAgrees [("a", sharesC1[1]!)] && fastInfoAgrees [("a", sharesC2[1]!)] &&
+        fastInfoAgrees (sharesC.map ("s", ·)) &&
+        fastInfoAgrees [("a", sharesA[0]!), ("b", sharesA[0]!)] &&
+        fastInfoAgrees [("a", " " ++ sharesA[0]! ++ "\n"), ("b", sharesB[1]!)] &&
+        fastInfoAgrees [("bad", damage sharesA[0]! 30), ("b", sharesA[1]!)] &&
+        fastInfoAgrees [("bad", "hello"), ("b", "qs3-nonsense"), ("c", "")] &&
+        fastInfoAgrees [] &&
+        fastInfoAgrees ((sharesOf .hex 2 3 (randBytes 77 300).1 78).map ("big", ·)) &&
+        fastInfoAgrees ((sharesOf .words 3 4 (randBytes 79 40).1 80).map ("w", ·))⟩,
     ⟨"input: looksHexLine and isBlank agree with the list versions",
       (["", " ", "\t\r\n ", "-", " - ", "a-b", " a-b\r", "a -b", "a- b", "ab", " ab ", "a b",
         "é-é", " é-é\t", "é é-", "-\u00a0", "\u2028-", "a-b\n", "\r\na-b", "--", "- -", "a\tb-",
