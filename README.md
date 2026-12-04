@@ -356,7 +356,7 @@ shares this argument says nothing, and only the AMD tag (below) is left.
 
 **Not proven:** the IO part of the CLI (argument parsing, reading files and stdin, deciding
 which lines of a file are shares, writing stdout and files, the OS random bytes, naming the odd
-share out when more than one share is bad, `verify` and `info`), which is covered by 484 tests and an end-to-end run in CI; the pure steps between them, from secret and random bytes to share strings
+share out when more than one share is bad, `verify` and `info`), which is covered by 501 tests and an end-to-end run in CI; the pure steps between them, from secret and random bytes to share strings
 and back, are proven (rows 17 to 19); and timing side channels (the arithmetic is branch-free and
 table-free, but constant time is not proven).
 
@@ -554,6 +554,34 @@ Decoding accepts any whitespace, any case and 4-letter abbreviations, then check
 word is known, the version, the length, that the words are exactly the canonical encoding (right
 word count, zero padding bits), and the checksum.
 
+### Format stability
+
+The `qs3` format is frozen. From v0.17.0 on, the project promises:
+
+1. **Every later version of qedshare reads `qs3` shares**, hex and words (version 3), written
+   by any release since v0.7.0, the first one that wrote `qs3`.
+2. **A `qs3` share keeps its meaning.** The fields, the checksum, the arithmetic (GF(2⁸) with
+   `0x11B`, the GF(2¹²⁸) tower, the AMD tag, the share tokens) and the BIP-39 word list stay as
+   described above, so the same shares always rebuild the same secret.
+3. **A change to what `split` writes gets a new format tag** (`qs4`, word version 4). `qs3`
+   shares are still read after that, and a set that mixes formats is still refused.
+
+Three fixed sets of shares in [`Tests/Cli.lean`](Tests/Cli.lean) ("Frozen `qs3` vectors") hold
+the project to this: `split` must write exactly those strings from fixed inputs, and `combine`
+must rebuild the secret from them, in CI on every push. v0.7.0 itself was checked both ways
+against v0.17.0.
+
+What the promise does not cover:
+
+- It is a promise by the project, not a theorem, and qedshare is still not audited.
+- `qs1` and `qs2` shares are read today, but they are weaker against forged shares
+  ([Forged shares](#forged-shares)). If you hold any, combine them and split the secret again.
+- The command line (options, messages, exit codes) and the Lean API can still change before 1.0.
+
+Every release keeps its binaries on the
+[releases page](https://github.com/KhaledSaeed18/qedshare/releases), so you can also keep the
+version that wrote your shares next to them.
+
 ## Design
 
 ```mermaid
@@ -682,7 +710,7 @@ scripts/             forge-share.py, cancel-attack.py: the forged-share attacks 
 |---------|--------------|
 | `lake build --wfail` | Library and CLI; every warning (including `sorry`) is an error |
 | `lake exe qedshare --help` | Run the CLI |
-| `lake test` | 484 known-answer, round-trip, negative and forgery tests |
+| `lake test` | 501 known-answer, round-trip, negative and forgery tests |
 | `cd proofs && lake exe cache get && lake build --wfail` | Mathlib proofs and the axiom audit (slow the first time) |
 | `cd docbuild && lake build QedShare:docs QedShareCli:docs` | API docs into `docbuild/.lake/build/doc` |
 

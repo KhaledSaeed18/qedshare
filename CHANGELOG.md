@@ -6,6 +6,13 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+### Added
+- Format stability promise (README, "Format stability"): the `qs3` format is frozen. Every
+  later version reads `qs3` shares, hex and words, written by any release since v0.7.0, and a
+  change to what `split` writes gets a new format tag.
+- Frozen `qs3` vectors in `Tests/Cli.lean` (17 tests): `split` must write exactly these shares
+  from fixed inputs and `combine` must rebuild the secret from them.
+
 ## [0.17.0] - 2026-12-04
 
 ### Added
