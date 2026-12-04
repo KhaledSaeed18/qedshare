@@ -416,6 +416,36 @@ def cases : List TestCase :=
         "qs3-" ++ String.ofList (List.replicate 20000 'a'), wordsA[0]! ++
         String.ofList (List.replicate 20000 ' '), String.ofList (List.replicate 9000 'a') ++ " " ++
         String.ofList (List.replicate 9000 'b')] : List String).all readerAgrees⟩,
+    ⟨"reader = decodeShare on long texts: several long fields",
+      [Encoding.Fmt.v1, .v2, .v3].all fun fmt =>
+        let s := (bigShares fmt)[0]!
+        let f := s.splitOn "-"
+        let pl := f[4]!
+        let put := fun (i : Nat) (v : String) => "-".intercalate (f.set i v)
+        (List.range f.length).all (fun i =>
+          readerAgrees (put i pl) && readerAgrees (put i (pl.take 40).toString) &&
+            readerAgrees (put i (pl.take 33).toString) && readerAgrees (put i "") &&
+            readerAgrees ("-".intercalate ((f.set i pl).set 4 "00"))) &&
+          readerAgrees ("-".intercalate (f ++ [pl])) &&
+          readerAgrees ("-".intercalate (f.take 5 ++ [pl, pl] ++ f.drop 5)) &&
+          readerAgrees ("-".intercalate (f.take 4 ++ f.drop 5)) &&
+          readerAgrees ("-".intercalate (List.replicate 7 pl)) &&
+          readerAgrees ("-".intercalate (List.replicate 6 pl))⟩,
+    ⟨"reader = decodeShare on long texts: characters that are not ASCII",
+      let s := (bigShares .v3)[1]!
+      let n := s.length
+      let sp := String.ofList (List.replicate 20000 ' ')
+      let as := fun (k : Nat) => String.ofList (List.replicate k 'a')
+      ([setChar s 0 'é', setChar s 2 '€', setChar s 5 'é', setChar s 13 '😀', setChar s 9000 '€',
+        setChar s (n - 3) 'é', setChar s (n - 40) 'é', s ++ "é", "é" ++ s, s.replace "-" "é",
+        s.replace "a" "é", s.replace "-" "-é", setChar (setChar s 9000 ' ') 9001 'é',
+        sp ++ setChar s 9000 'é' ++ sp, "\u00a0" ++ s, s ++ s ++ s ++ s ++ "é",
+        sp ++ "héllo" ++ sp, "héllo" ++ sp ++ "wörld", sp ++ wordsA[0]! ++ " é", "é" ++ sp,
+        sp ++ "é", String.ofList (List.replicate 20000 'é'),
+        String.ofList (List.replicate 9000 '€') ++ "-", "é" ++ as 8191 ++ sp,
+        "é" ++ as 8192 ++ sp, "é-" ++ as 8190 ++ sp, "é " ++ as 8190 ++ sp ++ "😀",
+        String.ofList (List.replicate 5000 '😀') ++ sp,
+        "é" ++ wordsA[0]! ++ sp, wordsA[0]! ++ sp ++ "é"] : List String).all readerAgrees⟩,
     ⟨"fast combine path = recoverSecret: hex, words, mixed, more than k shares, old formats",
       fastCombineAgrees [("a", sharesA[2]!), ("b", sharesA[0]!)] &&
         fastCombineAgrees [("a", wordsA[0]!), ("b", wordsA[1]!)] &&
