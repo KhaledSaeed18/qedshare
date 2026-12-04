@@ -11,6 +11,7 @@ import QedShareProofs.AmdEndToEnd
 import QedShareProofs.TokenEndToEnd
 import QedShareProofs.AnyOrder
 import QedShareProofs.Cli
+import QedShareProofs.OddOneOut
 import QedShareProofs.Axioms
 
 /-!
@@ -24,5 +25,7 @@ most `D + 2` of the `2¹²⁸` keys; and end to end, `combine_detects_forgery_wh
 `combine_detects_forgery_tok` (no case condition) and `perfect_secrecy_tok`; `combine_perm`
 (`combine` does not depend on the order of the shares) and with it both forgery bounds for any
 order (`…_any_order`); and for the CLI,
-`recoverSecret_makeShares`: what `qedshare split` writes, `qedshare combine` reads back.
+`recoverSecret_makeShares`: what `qedshare split` writes, `qedshare combine` reads back; and
+`oddOneOut_names_bad`: with exactly one bad share among `k + 2` or more, the odd-share-out hint
+names it.
 -/

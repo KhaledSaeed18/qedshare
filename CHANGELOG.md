@@ -6,6 +6,13 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+### Added
+- `Shamir.combine_eraseIdx_ok_iff` and `Cli.oddOneOut_names_bad` (in `proofs/`, in the axiom
+  audit): with exactly one bad share among `k + 2` or more shares of one split, leaving out one
+  share makes `combine` accept exactly when that share is the bad one, so the share that
+  `qedshare combine` names as the odd one out is the bad one. Until now this was only tested.
+  With two or more bad shares it stays a hint.
+
 ## [0.16.0] - 2026-12-04
 
 ### Added

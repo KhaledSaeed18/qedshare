@@ -10,6 +10,7 @@ import QedShareProofs.AmdEndToEnd
 import QedShareProofs.TokenEndToEnd
 import QedShareProofs.AnyOrder
 import QedShareProofs.Cli
+import QedShareProofs.OddOneOut
 import QedShareCli.Fast
 import QedShareCli.FastCombine
 import QedShareCli.FastInfo
@@ -170,6 +171,8 @@ theorems about the readable definitions hold for the compiled code only because 
 #audit_axioms QedShare.Cli.cutLines_eq
 #audit_axioms QedShare.Cli.lineRanges_eq
 #audit_axioms QedShare.Cli.oddOneOutPacked_eq
+#audit_axioms QedShare.Shamir.combine_eraseIdx_ok_iff
+#audit_axioms QedShare.Cli.oddOneOut_names_bad
 #audit_axioms QedShare.Cli.recoverSecretBytes_eq
 #audit_axioms QedShare.Cli.verifySharesBytes_eq
 #audit_axioms QedShare.Cli.verifyPacked_decodeAll

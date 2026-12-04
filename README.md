@@ -269,6 +269,7 @@ flowchart LR
 | 18 | CLI round trip: whatever `qedshare split` writes, `qedshare combine` on any `k` or more distinct of those strings, in any order, with any labels, returns exactly the secret. The executable calls memory-light versions of the pure functions, each proven to return exactly what the list-based one returns, for every input: `makeSharesBytes` for `makeShares`, `recoverSecretBytes` for `recoverSecret` (the secret as a byte array, or the same error), and the same for `verify`, `info` and `convert` | `Cli.recoverSecret_makeShares` (with `Cli.makeShares_eq`), `Cli.makeSharesBytes_eq`, `Cli.recoverSecretBytes_eq`, `Cli.verifyPacked_decodeAll`, `Cli.describeSharesBytes_eq`, `Cli.convertSharesBytes_eq` | ✅ proven |
 | 19 | CLI acceptance: when `qedshare combine` returns a secret, every input was read as a share, the shares agree on set id, threshold and format, at least `k` were given, and the secret is exactly `combine` followed by the format's check (for `qs3`, `Token.decode`), so rows 13 and 15 apply to the CLI as it runs, in whatever order the shares are given | `Cli.recoverSecret_ok` | ✅ proven |
 | 20 | `combine` does not depend on the order of the shares: if it returns a result for a list of shares, it returns the same result for every reordering of that list (although it checks the shares after the first `k` against the first `k`) | `Shamir.combine_perm` (with `Poly.interpolateAt_of_degree_lt`) | ✅ proven |
+| 21 | The odd-share-out hint is right for one bad share: among `k + 2` or more shares of one split with distinct indices, of which exactly one was changed (the index of a share of the split, another payload), leaving out one share makes `combine` accept exactly when that share is the changed one, so the CLI names it. With two or more bad shares nothing is proven: it stays a hint | `Shamir.combine_eraseIdx_ok_iff`, `Cli.oddOneOut_names_bad` | ✅ proven |
 
 All names are in the `QedShare` namespace. Each one is in the
 [API docs](https://khaledsaeed18.github.io/qedshare/) with its exact statement, a plain-English
@@ -276,7 +277,7 @@ doc comment and a link to its source. (`combine_split`, `combine_detects_forgery
 `combine_consistent_split`, the interpolation theorems and `perfect_secrecy_card` need Mathlib, so
 they live in [`proofs/`](proofs/), which the API docs do not cover; so do the GF(2¹²⁸) field
 facts, `amd_detect`, `combine_detects_forgery_whp`, `combine_detects_forgery_tok`,
-`perfect_secrecy_tok` and `recoverSecret_makeShares`.) CI also checks that the word list is byte-for-byte the official BIP-39 English list
+`perfect_secrecy_tok`, `recoverSecret_makeShares` and `oddOneOut_names_bad`.) CI also checks that the word list is byte-for-byte the official BIP-39 English list
 (SHA-256 `2f5eed53…3b24dbda`).
 
 How the headline theorems build on each other:
@@ -342,7 +343,7 @@ shares this argument says nothing, and only the AMD tag (below) is left.
 
 **Not proven:** the IO part of the CLI (argument parsing, reading files and stdin, deciding
 which lines of a file are shares, writing stdout and files, the OS random bytes, naming the odd
-share out, `verify` and `info`), which is covered by 484 tests and an end-to-end run in CI; the pure steps between them, from secret and random bytes to share strings
+share out when more than one share is bad, `verify` and `info`), which is covered by 484 tests and an end-to-end run in CI; the pure steps between them, from secret and random bytes to share strings
 and back, are proven (rows 17 to 19); and timing side channels (the arithmetic is branch-free and
 table-free, but constant time is not proven).
 

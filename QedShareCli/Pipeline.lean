@@ -189,9 +189,9 @@ def maxOddOneOutWork : Nat := 64 * 1024 * 1024
 share makes the rest fit (and pass the secret tag), return that share's label.
 
 Only tried with `k + 2` or more shares, so the rest still has `k + 1` shares to check against.
-If exactly one share is bad, this always finds it: without it, the `k + 1` or more genuine shares
-fit (`combine_consistent_split`); without any other share, the bad one is still among `k` or more
-genuine ones and is caught (`combine_detects_forgery`). With several bad shares it may find none,
+If exactly one share is bad, this always finds it (`oddOneOut_names_bad`, in `proofs/`): without
+it, the `k + 1` or more genuine shares fit (`combine_split`); without any other share, the bad
+one is still among `k` or more genuine ones and is caught (`combine_detects_forgery`). With several bad shares it may find none,
 or (if the cheaters work together and few genuine shares are given) point at the wrong one, so it
 is reported as a hint, never as proof. -/
 def oddOneOut (k : Nat) (fmt : Fmt) (labelled : List (String × ShareRecord)) : Option String :=
