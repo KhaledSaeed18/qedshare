@@ -1,0 +1,100 @@
+name: Release binaries
+
+# Builds the `qedshare` executable from a release tag, on Linux (x86_64, aarch64) and macOS
+# (Apple Silicon), and attaches one archive per system to the GitHub release, each with a
+# SHA-256 file and a build provenance attestation (`gh attestation verify`).
+#
+# Runs when a release is published. It can also be started by hand for any tag: by default that
+# only builds and keeps the archives as workflow artifacts; with `upload` they are attached to
+# the tag's release.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build (for example v0.16.0)"
+        required: true
+        type: string
+      upload:
+        description: "Attach the archives to the tag's GitHub release"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  binaries:
+    name: qedshare for ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: write      # attach files to the release
+      id-token: write      # sign the provenance attestation
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-linux
+          - os: ubuntu-24.04-arm
+            target: aarch64-linux
+          - os: macos-latest
+            target: aarch64-macos
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      # The same build as CI: `--wfail` (no warning, no `sorry`), then the tests.
+      - uses: leanprover/lean-action@v1
+        with:
+          build-args: "--wfail"
+          test: true
+          lint: false
+
+      - name: Check the binary and pack it
+        run: |
+          set -euo pipefail
+          Q=.lake/build/bin/qedshare
+          # The binary must be the version the tag names.
+          test "$($Q --version)" = "qedshare ${TAG#v}"
+          # It must work: a round trip, and a refusal with too few shares.
+          printf 'release smoke test' > secret.txt
+          $Q split -k 2 -n 3 --in secret.txt > shares.txt
+          sed -n '3p;1p' shares.txt | $Q combine | cmp - secret.txt
+          if sed -n '2p' shares.txt | $Q combine > /dev/null 2>&1; then exit 1; fi
+          # What it links against (for the record; only system libraries are expected).
+          if command -v ldd > /dev/null; then ldd $Q; else otool -L $Q; fi
+          name="qedshare-$TAG-${{ matrix.target }}"
+          mkdir "$name"
+          cp $Q LICENSE README.md CHANGELOG.md "$name"/
+          tar -czf "$name.tar.gz" "$name"
+          shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
+          cat "$name.tar.gz.sha256"
+          echo "ARCHIVE=$name.tar.gz" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: qedshare-${{ matrix.target }}
+          path: |
+            ${{ env.ARCHIVE }}
+            ${{ env.ARCHIVE }}.sha256
+          if-no-files-found: error
+
+      - uses: actions/attest-build-provenance@v4
+        if: github.event_name == 'release' || inputs.upload
+        with:
+          subject-path: ${{ env.ARCHIVE }}
+
+      - name: Attach to the release
+        if: github.event_name == 'release' || inputs.upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$ARCHIVE" "$ARCHIVE.sha256" --clobber --repo "$GITHUB_REPOSITORY"

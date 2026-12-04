@@ -12,6 +12,9 @@ All notable changes to qedshare. The format follows
   share makes `combine` accept exactly when that share is the bad one, so the share that
   `qedshare combine` names as the odd one out is the bad one. Until now this was only tested.
   With two or more bad shares it stays a hint.
+- Release binaries: a workflow builds `qedshare` from the release tag for Linux (x86_64,
+  aarch64) and macOS (Apple Silicon) and attaches the archives to the GitHub release, each
+  with a SHA-256 file and a build provenance attestation.
 
 ## [0.16.0] - 2026-12-04
 
