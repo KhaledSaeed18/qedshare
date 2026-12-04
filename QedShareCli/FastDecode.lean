@@ -34,6 +34,23 @@ def hexInto (src : ByteArray) : Nat → Nat → ByteArray → ByteArray
   | n + 1, i, acc =>
     hexInto src n (i + 1) ((acc.push (hexByte (src.get! i >>> 4))).push (hexByte (src.get! i)))
 
+/-- Append the bytes of a list to `acc`, one by one (so that `acc` keeps its capacity). -/
+def pushAll (acc : ByteArray) (l : List UInt8) : ByteArray := l.foldl ByteArray.push acc
+
+/-- `pushAll` appends the list. -/
+theorem pushAll_eq (acc : ByteArray) (l : List UInt8) : pushAll acc l = acc ++ l.toByteArray := by
+  unfold pushAll
+  induction l generalizing acc with
+  | nil => apply ByteArray.ext; simp
+  | cons b l ih => rw [List.foldl_cons, ih]; apply ByteArray.ext; simp
+
+/-- An empty array with room for `n` bytes is an empty array. -/
+theorem emptyWithCapacity_append (n : Nat) (a : ByteArray) :
+    ByteArray.emptyWithCapacity n ++ a = a := by
+  apply ByteArray.ext
+  simp [ByteArray.emptyWithCapacity]
+  rfl
+
 /-- Feed the `n` bytes of `src` from position `i` into the running CRC-32 state. -/
 def crcInto (src : ByteArray) : Nat → Nat → UInt32 → UInt32
   | 0, _, st => st
@@ -65,8 +82,10 @@ def encodePacked (p : PackedRecord) (crc : UInt32) : ByteArray :=
     | .v3 => '-' :: Hex.encode (p.token.map (·.val))
     | _ => []
   let tail : List Char := tok ++ '-' :: Hex.encode (Crc32.toBytes crc)
-  hexInto p.payload p.payload.size 0 (head.map Char.toUInt8).toByteArray ++
-    (tail.map Char.toUInt8).toByteArray
+  -- The array is made once, with room for the whole text.
+  let room := ByteArray.emptyWithCapacity (head.length + 2 * p.payload.size + tail.length)
+  pushAll (hexInto p.payload p.payload.size 0 (pushAll room (head.map Char.toUInt8)))
+    (tail.map Char.toUInt8)
 
 /-- The byte written as the two hex digits at positions `i` and `i + 1`, if they are hex digits. -/
 def hexAt (bs : ByteArray) (i : Nat) : Option UInt8 := do
@@ -331,7 +350,8 @@ theorem decodeShare_encodeCharsCrc (label : String) (r : ShareRecord) (crc : UIn
 theorem encodePacked_eq (p : PackedRecord) (crc : UInt32) :
     encodePacked p crc = (encodeCharsCrc p.record crc).utf8Encode := by
   rw [utf8Encode_ascii _ (hex_ascii _ _)]
-  simp only [encodePacked, hexInto_eq, map_get!_range, ← List.toByteArray_append,
+  simp only [encodePacked, pushAll_eq, emptyWithCapacity_append, hexInto_eq, map_get!_range,
+    ← List.toByteArray_append,
     ← map_toUInt8_hexEncode, ← List.map_append]
   congr 2
   simp [encodeCharsCrc, PackedRecord.record, PackedRecord.share, PackedRecord.ys, List.map_map,
