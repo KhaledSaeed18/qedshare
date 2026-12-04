@@ -6,6 +6,17 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+### Added
+- `Cli.recoverSecretBytes_eq`: the memory-light `combine` path below returns exactly what the
+  proven `recoverSecret` returns, for every input (the same secret, or the same error).
+  `Cli.verifySharesBytes_eq` says the same for `verify`. Both are in the axiom audit.
+
+### Changed
+- **`combine` and `verify` need far less memory.** Each share's payload is packed into a byte
+  array as soon as the share is read, instead of staying a list, and the interpolation reads the
+  bytes from the arrays. A 1 MiB secret with 20 shares went from 714 MB to 217 MB, and with 30
+  shares from 1047 MB to 267 MB, at the same speed. The proven core is unchanged.
+
 ## [0.9.0] - 2026-12-03
 
 ### Added
