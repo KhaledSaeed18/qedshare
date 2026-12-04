@@ -123,6 +123,19 @@ jobs:
           $Q combine <(cat big-shares.txt) | cmp - big.bin
           $Q convert --hex big-shares.txt | cmp - big-shares.txt
           $Q info big-shares.txt | grep -q "3 different shares of set [0-9a-f]\{8\}: enough to rebuild"
+          # A large file with a line that is no share among the shares: each line is a share.
+          (sed -n 1p big-shares.txt; echo "not a share"; sed -n 2p big-shares.txt) > mixed.txt
+          refused /dev/null $Q combine mixed.txt
+          grep -q "mixed.txt line 2: " err.txt
+          # Blank lines around one share: the file is that share.
+          (printf '\n\n'; sed -n 1p big-shares.txt; printf '\n\n') > one.txt
+          sed -n 3p big-shares.txt > three.txt
+          $Q combine one.txt three.txt | cmp - big.bin
+          # `convert` prints nothing if a share is refused, from files and from stdin.
+          refused /dev/null $Q convert --hex big-shares.txt mixed.txt
+          grep -q "mixed.txt line 2: " err.txt
+          refused mixed.txt $Q convert --hex
+          $Q convert --hex one.txt three.txt | cmp - <(sed -n '1p;3p' big-shares.txt)
           # A share that is cut short, in upper case, or damaged is refused or read the same way.
           head -c 1000000 big-shares.txt > cut.txt
           refused /dev/null $Q combine cut.txt big-shares.txt
