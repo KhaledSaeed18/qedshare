@@ -6,6 +6,28 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+### Added
+- `Cli.decodePacked_eq`, `Cli.combineBytes_eq`, `Cli.untagBytes_eq`, `Cli.oddOneOutPacked_eq`:
+  the byte-array steps of `combine` below each return exactly what the list-based step returns.
+  `Cli.recoverSecretBytes_eq` now covers a path with no list as long as the secret: its result
+  is `recoverSecret`'s, as a byte array, or the same error. All are in the axiom audit.
+- `Cli.isBlank_eq`: the blank-line test used when a share file is cut into lines says what the
+  list-based one said.
+
+### Changed
+- **`combine` and `verify` need far less memory again.** A hex share is read from its bytes
+  instead of lists of characters, the secret is rebuilt into a byte array, and the `qs3` tag is
+  checked on that array. For a 1 MiB secret: 2 shares 21 MB, 20 shares 86 MB (v0.10.0: 217 MB,
+  v0.9.0: 714 MB), 30 shares 107 MB (267 MB, 1047 MB). It is also about twice as fast with
+  exactly `k` shares.
+- Naming the odd share out no longer falls back to the list-based path (64 MB → 10 MB for a
+  200 kB secret with 5 shares).
+
+### Known limits
+- A damaged or unusual hex share (checksum mismatch, upper-case hex, leading whitespace) and
+  word shares are still read by the list-based reader. For a damaged share of a 1 MiB secret
+  that takes about 170 MB before the error is reported.
+
 ## [0.10.0] - 2026-12-04
 
 ### Added

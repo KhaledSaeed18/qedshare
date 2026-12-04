@@ -188,7 +188,7 @@ writing a set of shares fails halfway, the files already written are removed.
 |-------|-------|
 | Threshold and share count | `2 ≤ k ≤ n ≤ 255` |
 | Secret size | up to **1 MiB** (a 1 MiB split, or combine from `k` shares, takes well under a second for small `k`; each extra share adds about a third of a second) |
-| Memory for a 1 MiB secret | `split`: about 200 MB, plus 2 MB per share written (300 MB for `k = 20`, `n = 30`). `combine`: about 200 MB, plus 5 MB per share given beyond 20 (220 MB for 20 shares, 270 MB for 30). Small secrets (keys, passwords) need a few MB |
+| Memory for a 1 MiB secret | `split`: about 200 MB, plus 2 MB per share written (300 MB for `k = 20`, `n = 30`). `combine`: about 15 MB, plus 3.5 MB per share given (21 MB for 2 shares, 86 MB for 20, 107 MB for 30); a damaged share is reported through the list-based reader, which needs about 170 MB. Small secrets (keys, passwords) need a few MB |
 | Secret size for word shares | up to **223 − 16k bytes** for threshold `k` (191 for `k = 2`, 175 for `k = 3`, 15 for `k = 13`); none for `k ≥ 14`, use hex. Old `qs2` word shares: 223, `qs1`: 251 |
 | Exit codes | `0` success · `1` error (unreadable input, rejected shares) · `2` bad usage (unknown command or option, an option given twice, `k` or `n` missing, not a number or out of range) |
 
@@ -266,7 +266,7 @@ flowchart LR
 | 15 | End to end, for `qs3`, over all randomness: with forgers holding the shares and tokens at `T` (at most `k − 1`) and handing in **any** shares with **any** tokens, next to **any** number of honest shares (at least one) in **any order**, `combine` accepts changed bytes for at most a `(D + 2) / 2¹²⁸` fraction of random choices. No case condition | `Shamir.combine_detects_forgery_tok` (with `Token.tokens_of_decode_forge`: the rebuilt tokens are `a·G(i) + D(i)`), `combine_detects_forgery_tok_any_order` | ✅ proven |
 | 16 | Perfect secrecy with tokens: any `k − 1` shares **with their tokens** are equally consistent with every possible secret of the same length | `Shamir.perfect_secrecy_tok` | ✅ proven |
 | 17 | CLI: every share string `split` writes (hex or words) reads back to the record it encodes, through the CLI's own text handling (whitespace trimming, word splitting, case, checksum) | `Cli.decodeShare_encodeRecord` | ✅ proven |
-| 18 | CLI round trip: whatever `qedshare split` writes, `qedshare combine` on any `k` or more distinct of those strings, in any order, with any labels, returns exactly the secret. The executable calls memory-light versions of the two pure functions, `makeSharesBytes` and `recoverSecretBytes`, each proven to return exactly what `makeShares` and `recoverSecret` return, for every input | `Cli.recoverSecret_makeShares` (with `Cli.makeShares_eq`), `Cli.makeSharesBytes_eq`, `Cli.recoverSecretBytes_eq` | ✅ proven |
+| 18 | CLI round trip: whatever `qedshare split` writes, `qedshare combine` on any `k` or more distinct of those strings, in any order, with any labels, returns exactly the secret. The executable calls memory-light versions of the two pure functions, `makeSharesBytes` and `recoverSecretBytes`, each proven to return exactly what `makeShares` and `recoverSecret` return, for every input (the secret as a byte array, or the same error) | `Cli.recoverSecret_makeShares` (with `Cli.makeShares_eq`), `Cli.makeSharesBytes_eq`, `Cli.recoverSecretBytes_eq` | ✅ proven |
 | 19 | CLI acceptance: when `qedshare combine` returns a secret, every input was read as a share, the shares agree on set id, threshold and format, at least `k` were given, and the secret is exactly `combine` followed by the format's check (for `qs3`, `Token.decode`), so rows 13 and 15 apply to the CLI as it runs, in whatever order the shares are given | `Cli.recoverSecret_ok` | ✅ proven |
 | 20 | `combine` does not depend on the order of the shares: if it returns a result for a list of shares, it returns the same result for every reordering of that list (although it checks the shares after the first `k` against the first `k`) | `Shamir.combine_perm` (with `Poly.interpolateAt_of_degree_lt`) | ✅ proven |
 
@@ -586,13 +586,24 @@ flowchart LR
   with threshold 20. The executable calls `makeSharesBytes`, which reads each coefficient straight
   from the byte array while evaluating and encodes one share at a time. `makeSharesBytes_eq`
   proves it returns exactly what `makeShares` returns, for every input.
-- **A memory-light `combine`, proved equal to the spec.** `recoverSecret` keeps every share's
-  payload as a list (24 bytes of memory per byte), which needed about 35 MB per share for a
-  1 MiB secret. The executable calls `recoverSecretBytes`, which reads the shares with the same
-  reader, packs each payload into a byte array before reading the next share, and interpolates
-  straight from the arrays. `recoverSecretBytes_eq` proves it returns exactly what
-  `recoverSecret` returns, for every input: the same secret, or the same error. The proven core
-  still works on lists, so no core theorem changed.
+- **A memory-light `combine`, proved equal to the spec.** `recoverSecret` works on lists (24
+  bytes of memory per byte): the text of each share becomes lists of characters, each payload
+  and the rebuilt bytes are `List GF256`. For a 1 MiB secret that was about 35 MB per share.
+  The executable calls `recoverSecretBytes`, which never holds anything as long as the secret in
+  a list:
+  - `decodePacked` reads a hex share from its UTF-8 bytes. It does not repeat the reader step by
+    step. It reads a candidate record from the positions the format gives, writes that record
+    back as bytes, and accepts it only if the input is exactly those bytes (plus trailing
+    whitespace). Then the input is what `split` writes for that record, and the round-trip
+    theorem (row 17) says the proven reader returns the same record. Anything else (word
+    shares, upper-case hex, a damaged share) goes to the proven reader itself.
+  - `combineBytes` interpolates into a byte array and compares byte arrays without stopping at
+    the first difference; `untagBytes` computes the AMD tag block by block from the array.
+
+  `recoverSecretBytes_eq` proves the result is exactly `recoverSecret`'s, for every input: the
+  same secret, as a byte array, or the same error (with `decodePacked_eq`, `combineBytes_eq`,
+  `untagBytes_eq`, `oddOneOutPacked_eq`). The proven core still works on lists, so no core
+  theorem changed.
 - **`GF256` is its own type** wrapping `UInt8`, so byte arithmetic (`+` mod 256) can never be used
   by mistake where field arithmetic (XOR) was meant.
 - **Mathlib only in `proofs/`.** Building or using the CLI never downloads Mathlib. `proofs/`
