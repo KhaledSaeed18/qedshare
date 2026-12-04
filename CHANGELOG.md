@@ -6,6 +6,37 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+### Added
+- `Cli.describeSharesBytes_eq`, `Cli.convertSharesBytes_eq`, `Cli.verifyPacked_decodeAll`:
+  `info`, `convert` and `verify` on byte arrays return exactly what the list-based functions
+  return. `Cli.decodePackedForm_eq` extends `Cli.decodePacked_eq` with whether the share is in
+  the hex form. All are in the axiom audit.
+- `Cli.decodeShare_encodeCharsCrc`: share text with any checksum field is read as its record if
+  the checksum is the record's, and refused with the checksum error otherwise.
+
+### Changed
+- **`info` and `convert` no longer build lists as long as the secret.** For 30 shares of a 1 MiB
+  secret `info` went from 887 MB to 33 MB; `convert` of one such share from 106 MB to 23 MB.
+- **A share with a wrong checksum is reported from its bytes**, not through the list-based
+  reader: 168 MB → 20 MB for a 1 MiB secret. Whitespace before a hex share is handled the same
+  way.
+- **`combine`, `verify` and `info` read one file at a time** and keep only the share read from
+  it. For a 1 MiB secret: 20 shares 86 MB → 49 MB, 30 shares 107 MB → 65 MB (2 shares: 33 MB).
+- Several shares in one file, or on stdin, are cut into lines by byte positions instead of being
+  copied out line by line, and the input is no longer turned into a string and back. 20 shares
+  of a 1 MiB secret: one file 101 MB → 88 MB, stdin 157 MB → 101 MB.
+- The tag checks of the old `qs1` and `qs2` formats run on the byte array (`Cli.untagBytes_eq`
+  covers all three formats).
+
+### Known limits
+- A hex share that is cut short, contains a character that is not a hex digit, or is written in
+  upper case is still read by the list-based reader: about 100 MB for a share of a 1 MiB
+  secret.
+- Shares in one file or on stdin: the whole input is held while it is read (about 4.5 MB per
+  share of a 1 MiB secret, against 1.2 MB with one file per share). `convert` holds the input
+  and the output of every share.
+- Cutting a file or stdin into lines is tested against the plain version, not proven.
+
 ## [0.11.0] - 2026-12-04
 
 ### Added
