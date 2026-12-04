@@ -385,11 +385,13 @@ def scanHex (bs : ByteArray) (j : Nat) : Nat → Nat → Bool → Bool
 characters. (Whitespace and `-` are single bytes in UTF-8, and no byte of a longer character
 equals them, so looking at bytes gives the same answer as looking at characters.) Only used to
 decide how a file is cut into shares; the tests compare it with `looksHex (trimWs s)`. -/
-def looksHexLine (s : String) : Bool :=
-  let bs := s.toUTF8
+def looksHexBytes (bs : ByteArray) : Bool :=
   let i := skipWs bs bs.size 0
   let j := skipWsEnd bs bs.size bs.size
   scanHex bs j bs.size i false
+
+/-- `looksHexBytes` on the UTF-8 bytes of a text. -/
+def looksHexLine (s : String) : Bool := looksHexBytes s.toUTF8
 
 /-- Loop for `lineRanges`: `start` is where the current line begins, `i` the byte looked at. -/
 def lineRangesFrom (bs : ByteArray) : Nat → Nat → Nat → Array (Nat × Nat) → List (Nat × Nat)
@@ -437,20 +439,24 @@ A file usually holds one share, and a word share may be wrapped over several lin
 file is one share when it has a single non-blank line or reads as one share. A file may also hold
 several shares, one per line (what `split` prints): that is how it is read when every line looks
 like a hex share, or when the file as a whole is not a share but at least one of its lines is.
-Then each share is labelled with its line number. -/
-def fileShareRanges (name : String) (bs : ByteArray) : List (String × Nat × Nat) :=
+Then each share is labelled with its line number.
+
+`isShare label a b` says whether bytes `a` to `b` read as a share: `decodeShare` succeeds on
+them (`fileShares`), or the executable's reader does, which is the same. -/
+def fileShareRanges (isShare : String → Nat → Nat → Bool) (name : String) (bs : ByteArray) :
+    List (String × Nat × Nat) :=
   let whole := [(name, bomSize bs, bs.size)]
   let lines := numberedRanges bs
   let perLine := lines.map fun (n, a, b, _) => (s!"{name} line {n}", a, b)
   if lines.length ≤ 1 then whole
   else if lines.all fun (_, _, _, hex) => hex then perLine
-  else if (decodeShare name (sliceText bs (bomSize bs) bs.size)).toBool then whole
-  else if perLine.any fun (label, a, b) => (decodeShare label (sliceText bs a b)).toBool then
-    perLine
+  else if isShare name (bomSize bs) bs.size then whole
+  else if perLine.any fun (label, a, b) => isShare label a b then perLine
   else whole
 
 /-- The shares in the file `name` with contents `text` (see `fileShareRanges`). -/
 def fileShares (name text : String) : List (String × String) :=
-  (fileShareRanges name text.toUTF8).map fun (label, a, b) => (label, sliceText text.toUTF8 a b)
+  (fileShareRanges (fun label a b => (decodeShare label (sliceText text.toUTF8 a b)).toBool)
+    name text.toUTF8).map fun (label, a, b) => (label, sliceText text.toUTF8 a b)
 
 end QedShare.Cli

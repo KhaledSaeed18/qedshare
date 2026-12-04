@@ -25,6 +25,12 @@ def infoOfText (label s : String) : Bool × Except String ShareInfo :=
   let d := decodePackedForm label s
   (d.1, d.2.map infoPacked)
 
+/-- `infoOfText` on the UTF-8 bytes of the text (`infoOfBytes_eq`). -/
+def infoOfBytes (label : String) (bs : ByteArray) (h : bs.IsValidUTF8) :
+    Bool × Except String ShareInfo :=
+  let d := decodeBytes label bs h
+  (d.1, d.2.map infoPacked)
+
 /-- `describeShares` on shares that were already read with `infoOfText`. -/
 def describeDecoded (decoded : List (String × Bool × Except String ShareInfo)) :
     Except String (List String × Bool) := do
@@ -36,22 +42,39 @@ def describeSharesBytes (inputs : List (String × String)) :
     Except String (List String × Bool) :=
   describeDecoded (inputs.map fun x => (x.1, infoOfText x.1 x.2))
 
+/-- Convert one share that was already read: the UTF-8 bytes of the share in the given form, or
+the error from reading it. -/
+def convertPacked (form : ShareForm) (label : String) (d : Except String PackedRecord) :
+    Except String ByteArray := do
+  let p ← d
+  if form == .words && p.payload.size > 255 then
+    throw s!"{label}: this share is too long for words (its secret is over \
+      {maxWordsSecretBytes p.k.toNat p.fmt} bytes); keep it in hex"
+  pure (match form with
+    | .hex => encodePacked p (checksumPacked p)
+    -- At most 255 payload bytes here, so the list of the record is small.
+    | .words => (Mnemonic.encode p.record).toUTF8)
+
+/-- `convertShares` on shares that were already converted one by one with `convertPacked`: all
+of them, or the first error. -/
+def convertDecoded (converted : List (Except String ByteArray)) :
+    Except String (List ByteArray) := do
+  if converted.isEmpty then throw "no shares given"
+  converted.mapM id
+
 /-- `convertShares` on byte arrays: the UTF-8 bytes of each share in the given form
 (`convertSharesBytes_eq`). -/
 def convertSharesBytes (form : ShareForm) (inputs : List (String × String)) :
-    Except String (List ByteArray) := do
-  if inputs.isEmpty then throw "no shares given"
-  inputs.mapM fun (label, s) => do
-    let p ← decodePacked label s
-    if form == .words && p.payload.size > 255 then
-      throw s!"{label}: this share is too long for words (its secret is over \
-        {maxWordsSecretBytes p.k.toNat p.fmt} bytes); keep it in hex"
-    pure (match form with
-      | .hex => encodePacked p (checksumPacked p)
-      -- At most 255 payload bytes here, so the list of the record is small.
-      | .words => (Mnemonic.encode p.record).toUTF8)
+    Except String (List ByteArray) :=
+  convertDecoded (inputs.map fun x => convertPacked form x.1 (decodePacked x.1 x.2))
 
 /-! ## Equality with the list versions -/
+
+/-- `infoOfBytes` is `infoOfText` on the text with those bytes. -/
+theorem infoOfBytes_eq (label : String) (bs : ByteArray) (h : bs.IsValidUTF8) :
+    infoOfBytes label bs h = infoOfText label (String.ofByteArray bs h) := by
+  rw [infoOfBytes, infoOfText, decodeBytes_eq, decodePackedForm_eq]
+  rfl
 
 /-- What `info` reads is the same from the packed record. -/
 theorem infoPacked_packRecord (r : ShareRecord) : infoPacked (packRecord r) = infoOf r := by
@@ -75,6 +98,13 @@ theorem describeSharesBytes_eq (inputs : List (String × String)) :
   rw [h]
   simp only [List.isEmpty_map]
 
+/-- Taking the first error of results computed one by one is `mapM`. -/
+theorem mapM_id_map {α β ε : Type} (f : α → Except ε β) (l : List α) :
+    (l.map f).mapM id = l.mapM f := by
+  induction l with
+  | nil => rfl
+  | cons a l ih => rw [List.map_cons, List.mapM_cons, List.mapM_cons, ih]; rfl
+
 /-- The UTF-8 bytes of a hex share, written from the packed record. -/
 theorem encodePacked_packRecord (r : ShareRecord) :
     encodePacked (packRecord r) (checksumPacked (packRecord r)) = (encode r).toUTF8 := by
@@ -87,18 +117,13 @@ labelled share strings, `convert` on byte arrays returns the UTF-8 bytes of the 
 theorem convertSharesBytes_eq (form : ShareForm) (inputs : List (String × String)) :
     convertSharesBytes form inputs
       = (convertShares form inputs).map (List.map String.toUTF8) := by
-  unfold convertSharesBytes convertShares
+  unfold convertSharesBytes convertDecoded convertShares
+  rw [List.isEmpty_map]
   by_cases he : inputs.isEmpty
   · simp only [he, ↓reduceIte]; rfl
   simp only [he, Bool.false_eq_true, ↓reduceIte]
-  have hf : (fun (x : String × String) => do
-        let p ← decodePacked x.1 x.2
-        if form == .words && p.payload.size > 255 then
-          throw s!"{x.1}: this share is too long for words (its secret is over \
-            {maxWordsSecretBytes p.k.toNat p.fmt} bytes); keep it in hex"
-        pure (match form with
-          | .hex => encodePacked p (checksumPacked p)
-          | .words => (Mnemonic.encode p.record).toUTF8))
+  rw [mapM_id_map]
+  have hf : (fun (x : String × String) => convertPacked form x.1 (decodePacked x.1 x.2))
       = fun (x : String × String) => (do
         let r ← decodeShare x.1 x.2
         if form == .words && r.share.ys.length > 255 then
@@ -106,7 +131,7 @@ theorem convertSharesBytes_eq (form : ShareForm) (inputs : List (String × Strin
             {maxWordsSecretBytes r.k.toNat r.fmt} bytes); keep it in hex"
         pure (encodeRecord form r) : Except String String).map String.toUTF8 := by
     funext ⟨label, s⟩
-    simp only [decodePacked_eq]
+    simp only [convertPacked, decodePacked_eq]
     cases decodeShare label s with
     | error e => rfl
     | ok r =>

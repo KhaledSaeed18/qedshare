@@ -91,20 +91,6 @@ theorem segB_one (bs : ByteArray) {x : Nat} (h : x < bs.size) :
 
 /-! ## Loops over a range of bytes -/
 
-/-- Do the `n` bytes from position `i` all satisfy `p`? -/
-def allBytes (p : UInt8 → Bool) (bs : ByteArray) : Nat → Nat → Bool
-  | 0, _ => true
-  | n + 1, i => if p (bs.get! i) then allBytes p bs n (i + 1) else false
-
-/-- `allBytes` is `List.all` on the bytes it reads. -/
-theorem allBytes_eq (p : UInt8 → Bool) (bs : ByteArray) (n i : Nat) :
-    allBytes p bs n i = ((List.range' i n).map bs.get!).all p := by
-  induction n generalizing i with
-  | zero => rfl
-  | succ n ih =>
-    simp only [allBytes, ih, List.range'_succ, List.map_cons, List.all_cons]
-    cases p (bs.get! i) <;> simp
-
 /-- `allBytes` on a segment. -/
 theorem allBytes_seg (p : UInt8 → Bool) (bs : ByteArray) {x y : Nat} (h1 : x ≤ y)
     (h2 : y ≤ bs.size) : allBytes p bs (y - x) x = (segB bs x y).all p := by
@@ -695,5 +681,22 @@ error. -/
 theorem decodePacked_eq (label s : String) :
     decodePacked label s = (decodeShare label s).map packRecord := by
   rw [decodePacked, decodePackedForm_eq]
+
+/-- `decodePackedForm` on the UTF-8 bytes of the text: what the executable calls, so that the
+text is never copied into a `String` (`decodeBytes_eq`). Only the fallback to `decodeShare`
+builds the string. -/
+def decodeBytes (label : String) (bs : ByteArray) (h : bs.IsValidUTF8) :
+    Bool × Except String PackedRecord :=
+  decodeFormB (fun _ =>
+    match decodeAscii label bs with
+    | some r => r
+    | none => readerSpec label (String.ofByteArray bs h)) label bs
+
+/-- **`decodeBytes` is `decodePackedForm` on the text with those bytes**, so it returns what
+`looksHex` and `decodeShare` return for that text. -/
+theorem decodeBytes_eq (label : String) (bs : ByteArray) (h : bs.IsValidUTF8) :
+    decodeBytes label bs h = readerSpec label (String.ofByteArray bs h) := by
+  rw [readerSpec, ← decodePackedForm_eq]
+  rfl
 
 end QedShare.Cli

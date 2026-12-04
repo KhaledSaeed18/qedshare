@@ -118,6 +118,19 @@ jobs:
           head -c 1048576 /dev/urandom > big.bin
           $Q split -k 2 -n 3 --in big.bin > big-shares.txt
           sed -n '3p;1p' big-shares.txt | $Q combine | cmp - big.bin
+          # A large file with one share per line is read line by line, like stdin.
+          $Q combine big-shares.txt | cmp - big.bin
+          $Q combine <(cat big-shares.txt) | cmp - big.bin
+          $Q convert --hex big-shares.txt | cmp - big-shares.txt
+          $Q info big-shares.txt | grep -q "3 different shares of set [0-9a-f]\{8\}: enough to rebuild"
+          # A share that is cut short, in upper case, or damaged is refused or read the same way.
+          sed -n 1p big-shares.txt | head -c 1000000 > cut.txt
+          refused /dev/null $Q combine cut.txt big-shares.txt
+          grep -q "cut.txt: not a qedshare share" err.txt
+          (sed -n 1p big-shares.txt | tr 'a-f' 'A-F'; sed -n 2p big-shares.txt) | $Q combine | cmp - big.bin
+          (sed -n 1p big-shares.txt | sed 's/.$/x/'; sed -n 2p big-shares.txt) > in.txt
+          refused in.txt $Q combine
+          grep -q "stdin line 1: a field is not valid hex" err.txt
           # Bad usage is exit code 2: unknown command or option, repeated option, bad numbers.
           badusage $Q frobnicate
           badusage $Q combine --bogus shares.txt

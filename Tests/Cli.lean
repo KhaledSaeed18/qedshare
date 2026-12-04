@@ -1,5 +1,6 @@
 import QedShareCli.Args
 import QedShareCli.Pipeline
+import QedShareCli.LineCut
 import QedShareCli.Fast
 import QedShareCli.FastCombine
 import QedShareCli.FastInfo
@@ -156,6 +157,18 @@ def fileSharesRef (name text : String) : List (String × String) :=
   else if (decodeShare name text').toBool then [(name, text')]
   else if perLine.any fun (label, l) => (decodeShare label l).toBool then perLine
   else [(name, text')]
+
+/-- Cut the bytes into chunks of `size` bytes (the last one may be shorter). -/
+def chunksOf (bs : ByteArray) (size : Nat) : List ByteArray :=
+  (List.range ((bs.size + size - 1) / size)).map fun i => bs.extract (i * size) ((i + 1) * size)
+
+/-- `cutLines` (what the executable does with stdin and large files, chunk by chunk) gives the
+lines `stdinShares` gives for the whole text, for chunks of 1, 2, 3, 5 and 64 bytes and for
+the text as one chunk. -/
+def cutAgrees (t : String) : Bool :=
+  let want := (stdinShares t).map fun (label, l) => (label, l.toUTF8)
+  [1, 2, 3, 5, 64, t.utf8ByteSize + 1].all fun size =>
+    (cutLines (chunksOf t.toUTF8 size)).map (fun (n, l) => (s!"stdin line {n}", l)) == want
 
 /-- Run `decodePacked` (what the executable calls) and `decodeShare` (what the theorems are
 about) on the same text. `true` if they give the same record or the same error, and it is a
@@ -468,6 +481,14 @@ def cases : List TestCase :=
         sharesA[1]! ++ "\n" ++ wordsA[0]!, sharesA[1]! ++ "\nhello\n", "hello\nworld\n",
         wordsA[0]!.replace " " "\n" ++ "\n\n" ++ sharesA[0]!] : List String).all fun t =>
         stdinShares t == stdinSharesRef t && fileShares "f" t == fileSharesRef "f" t⟩,
+    ⟨"input: cutting a stream chunk by chunk gives the same lines",
+      (["", "\n", "\n\n", " ", "a", "a\n", "\na", "a\nb", "a\r\nb\r\n", "\n\n a \n\n b\n \n",
+        "\uFEFF", "\uFEFFa\nb", "\uFEFF\n", "\uFEFF\na", "a\uFEFFb\nc", "\n\uFEFFa", "é\nü-\n",
+        "x-y\nz-w", "x-y\n\nz w", sharesA[0]!, sharesA[0]! ++ "\n", String.intercalate "\n" sharesA,
+        String.intercalate "\r\n" sharesA ++ "\r\n", "\uFEFF" ++ String.intercalate "\n\n" sharesA,
+        String.intercalate "\n" wordsA, " \t\n" ++ sharesA[1]! ++ "\n \n" ++ wordsA[0]!] :
+          List String).all cutAgrees &&
+        looksHexBytes sharesA[0]!.toUTF8 && !looksHexBytes wordsA[0]!.toUTF8⟩,
     ⟨"input: a file with one hex share is one share",
       fileShares "f" (sharesA[0]! ++ "\n") == [("f", sharesA[0]! ++ "\n")]⟩,
     ⟨"input: a file with several hex shares has one per line",

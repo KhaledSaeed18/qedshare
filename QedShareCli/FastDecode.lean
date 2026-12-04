@@ -113,26 +113,36 @@ form (`looksHex`), and the packed record `decodeShare` returns, or its error. -/
 def readerSpec (label : String) (s : String) : Bool × Except String PackedRecord :=
   (looksHex (trimWs s), (decodeShare label s).map packRecord)
 
-/-- Read one share, hex or words, into a packed record, and say whether it is in the hex form.
-Text laid out as a hex share, with whitespace around it, is read from its bytes (also when its
-checksum does not match); everything else by `other`. Returns `readerSpec` if `other` does
-(`decodeFormWith_eq`). -/
-def decodeFormWith (other : String → String → Bool × Except String PackedRecord)
-    (label : String) (s : String) : Bool × Except String PackedRecord :=
-  let bs := s.toUTF8
+/-- Read one share from the UTF-8 bytes `bs` of its text into a packed record, and say whether
+it is in the hex form. Text laid out as a hex share, with whitespace around it, is read here
+(also when its checksum does not match); for everything else the answer is `other ()`. -/
+def decodeFormB (other : Unit → Bool × Except String PackedRecord) (label : String)
+    (bs : ByteArray) : Bool × Except String PackedRecord :=
   let o := skipWs bs bs.size 0
   match parsePacked bs o with
   | some (p, crc) =>
-    let pre := bs.extract 0 o
     let enc := encodePacked p crc
-    let rest := bs.extract (o + enc.size) bs.size
+    let e := o + enc.size
+    -- First a look at what follows the candidate, without copying it: a file with many shares
+    -- starts like a share, and what follows is megabytes of other shares.
     if p.token.length = tokenLen p.fmt ∧ p.payload.size ≤ maxSecretBytes + tagBytes .v3 255 ∧
-        bs = pre ++ enc ++ rest ∧ pre.data.toList.all isWsByte = true ∧
-        rest.data.toList.all isWsByte = true then
-      (true, if checksumPacked p = crc then .ok p
-        else .error s!"{label}: {describeDecodeError .badChecksum}")
-    else other label s
-  | none => other label s
+        allBytes isWsByte bs (bs.size - e) e = true then
+      let pre := bs.extract 0 o
+      let rest := bs.extract e bs.size
+      if bs = pre ++ enc ++ rest ∧ allBytes isWsByte pre pre.size 0 = true ∧
+          allBytes isWsByte rest rest.size 0 = true then
+        (true, if checksumPacked p = crc then .ok p
+          else .error s!"{label}: {describeDecodeError .badChecksum}")
+      else other ()
+    else other ()
+  | none => other ()
+
+/-- Read one share, hex or words, into a packed record, and say whether it is in the hex form.
+A well-formed hex share is read from its bytes (`decodeFormB`); everything else by `other`.
+Returns `readerSpec` if `other` does (`decodeFormWith_eq`). -/
+def decodeFormWith (other : String → String → Bool × Except String PackedRecord)
+    (label : String) (s : String) : Bool × Except String PackedRecord :=
+  decodeFormB (fun _ => other label s) label s.toUTF8
 
 /-! ## `decodePacked = decodeShare`, packed -/
 
@@ -379,16 +389,21 @@ the other texts does. For every label and text, it returns whether the text is i
 theorem decodeFormWith_eq (other : String → String → Bool × Except String PackedRecord)
     (hother : ∀ label s, other label s = readerSpec label s) (label s : String) :
     decodeFormWith other label s = readerSpec label s := by
-  unfold decodeFormWith
+  unfold decodeFormWith decodeFormB
   simp only []
   split
   case h_2 => exact hother label s
   rename_i p crc _
   split
   case isFalse => exact hother label s
+  rename_i h1
+  split
+  case isFalse => exact hother label s
   unfold readerSpec
-  rename_i h
-  obtain ⟨htok, hmax, hbs, hpre, hws⟩ := h
+  rename_i h2
+  obtain ⟨htok, hmax, _⟩ := h1
+  obtain ⟨hbs, hpre, hws⟩ := h2
+  rw [allBytes_all] at hpre hws
   generalize hpreDef : (s.toUTF8.extract 0 (skipWs s.toUTF8 s.toUTF8.size 0)) = pre at hbs hpre
   generalize hrestDef : (s.toUTF8.extract (skipWs s.toUTF8 s.toUTF8.size 0 +
     (encodePacked p crc).size) s.toUTF8.size) = rest at hbs hws

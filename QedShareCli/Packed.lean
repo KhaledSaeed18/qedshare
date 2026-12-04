@@ -259,4 +259,25 @@ theorem combineBytes_eq (k : Nat) (ps : List PackedRecord) :
   repeat' split
   all_goals first | rfl | simp only [*, ↓reduceIte, Except.map, Bool.false_eq_true]
 
+/-! ## Loops over a range of bytes -/
+
+/-- Do the `n` bytes from position `i` all satisfy `p`? -/
+def allBytes (p : UInt8 → Bool) (bs : ByteArray) : Nat → Nat → Bool
+  | 0, _ => true
+  | n + 1, i => if p (bs.get! i) then allBytes p bs n (i + 1) else false
+
+/-- `allBytes` is `List.all` on the bytes it reads. -/
+theorem allBytes_eq (p : UInt8 → Bool) (bs : ByteArray) (n i : Nat) :
+    allBytes p bs n i = ((List.range' i n).map bs.get!).all p := by
+  induction n generalizing i with
+  | zero => rfl
+  | succ n ih =>
+    simp only [allBytes, ih, List.range'_succ, List.map_cons, List.all_cons]
+    cases p (bs.get! i) <;> simp
+
+/-- `allBytes` over the whole array is `List.all` on its bytes. -/
+theorem allBytes_all (p : UInt8 → Bool) (a : ByteArray) :
+    allBytes p a a.size 0 = a.data.toList.all p := by
+  rw [allBytes_eq, map_get!_range]
+
 end QedShare.Cli
