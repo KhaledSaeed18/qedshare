@@ -6,6 +6,20 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+### Changed
+- `convert` of shares on stdin, or in something that can be read only once, keeps the shares it
+  read as packed records and prints them one by one at the end, not the text to print: 41 MB
+  for 20 shares of a 1 MiB secret, down from 56 MB.
+
+### Known limits
+These come with the design and are not planned to change:
+- Input that can be read only once (stdin, a pipe given as a file) has to be kept until every
+  share is checked: about 1.4 MB per share of a 1 MiB secret for `convert`, as for `combine`.
+- If a file changes between the two passes of `convert` and a share in it no longer converts,
+  the shares before it have already been printed when the error is reported.
+- The loop that reads the input in chunks, and the choice between one share per file and one
+  share per line, are IO code: tested, not proven.
+
 ## [0.15.0] - 2026-12-04
 
 ### Changed
