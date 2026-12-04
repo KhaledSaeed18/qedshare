@@ -2,6 +2,7 @@ import QedShare
 import QedShareCli.Args
 import QedShareCli.Pipeline
 import QedShareCli.Fast
+import QedShareCli.FastCombine
 
 /-!
 # Command-line entry point
@@ -188,7 +189,9 @@ def readShares (files : List String) : IO (List (String × String)) :=
 def runCombine (files : List String) (out : Option String) : IO Unit := do
   -- Before reading anything: an output file that exists is a mistake in the command.
   if let some path := out then refuseExisting (System.FilePath.mk path)
-  match recoverSecret (← readShares files) with
+  -- `recoverSecretBytes` is `recoverSecret` (`recoverSecretBytes_eq`), with each share's payload
+  -- kept as a byte array instead of a list.
+  match recoverSecretBytes (← readShares files) with
   | .error msg => throw (IO.userError msg)
   | .ok secret =>
     let bytes := ByteArray.mk secret.toArray
@@ -209,7 +212,8 @@ def runConvert (form : ShareForm) (files : List String) : IO Unit := do
 
 /-- Run `verify`. -/
 def runVerify (files : List String) : IO Unit := do
-  match verifyShares (← readShares files) with
+  -- `verifySharesBytes` is `verifyShares` (`verifySharesBytes_eq`).
+  match verifySharesBytes (← readShares files) with
   | .error msg => throw (IO.userError msg)
   | .ok msg => IO.println msg
 

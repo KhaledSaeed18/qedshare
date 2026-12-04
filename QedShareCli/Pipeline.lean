@@ -256,10 +256,9 @@ def convertShares (form : ShareForm) (inputs : List (String × String)) :
 /-- A byte count in words: `1 byte`, `5 bytes`. -/
 def bytesText (n : Nat) : String := if n == 1 then "1 byte" else s!"{n} bytes"
 
-/-- Check that the shares rebuild a secret, exactly as `recoverSecret` does, and say so without
-returning the secret: the message only has the number of shares and the secret's length. -/
-def verifyShares (inputs : List (String × String)) : Except String String := do
-  let secret ← recoverSecret inputs
+/-- What `verify` prints for shares that rebuild a secret of `secretLen` bytes: only the number of
+shares and the secret's length, never the secret. -/
+def verifyReport (inputs : List (String × String)) (secretLen : Nat) : String :=
   let weak : Bool := match inputs with
     | (label, s) :: _ =>
       match decodeShare label s with
@@ -270,8 +269,14 @@ def verifyShares (inputs : List (String × String)) : Except String String := do
       " (old qs1 shares: with exactly the threshold number of shares only accidental damage is \
         detected, not forgery)"
     else ""
-  pure s!"ok: the {inputs.length} shares fit together and rebuild a secret of \
-    {bytesText secret.length}{note}"
+  s!"ok: the {inputs.length} shares fit together and rebuild a secret of \
+    {bytesText secretLen}{note}"
+
+/-- Check that the shares rebuild a secret, exactly as `recoverSecret` does, and say so without
+returning the secret: the message only has the number of shares and the secret's length. -/
+def verifyShares (inputs : List (String × String)) : Except String String := do
+  let secret ← recoverSecret inputs
+  pure (verifyReport inputs secret.length)
 
 /-- The name of a share format: `qs1`, `qs2` or `qs3`. -/
 def fmtName (fmt : Fmt) : String := String.ofList (tag fmt)

@@ -1,6 +1,7 @@
 import QedShareCli.Args
 import QedShareCli.Pipeline
 import QedShareCli.Fast
+import QedShareCli.FastCombine
 import Tests.Harness
 import Tests.Rng
 
@@ -79,6 +80,20 @@ def fastAgrees (k n : Nat) (secret : List UInt8) (seed : UInt32) (form : ShareFo
   | .ok a, .ok b => wantOk && a == b && a.length == n
   | .error a, .error b => !wantOk && a == b
   | _, _ => false
+
+/-- Run `recoverSecretBytes` and `verifySharesBytes` (what the executable calls) and
+`recoverSecret` and `verifyShares` (what the theorems are about) on the same share strings.
+`true` if each pair gives the same result, and that result is a success exactly when `wantOk`.
+(`recoverSecretBytes_eq` proves they always agree; this checks the compiled code.) -/
+def fastCombineAgrees (inputs : List (String × String)) (wantOk : Bool := true) : Bool :=
+  (match recoverSecretBytes inputs, recoverSecret inputs with
+    | .ok a, .ok b => wantOk && a == b
+    | .error a, .error b => !wantOk && a == b
+    | _, _ => false) &&
+  (match verifySharesBytes inputs, verifyShares inputs with
+    | .ok a, .ok b => wantOk && a == b
+    | .error a, .error b => !wantOk && a == b
+    | _, _ => false)
 
 /-- The same kind of split of "abc", written as words. -/
 def wordsA : List String := sharesOf .words 2 3 "abc".toUTF8.toList 1
@@ -273,6 +288,34 @@ def cases : List TestCase :=
         fastAgrees 5 4 [1, 2] 24 .hex .v3 false && fastAgrees 2 256 [1, 2] 25 .hex .v3 false &&
         fastAgrees 2 3 (randBytes 14 200).1 26 .words .v3 false &&
         fastAgrees 14 20 [1] 27 .words .v3 false⟩,
+    ⟨"fast combine path = recoverSecret: hex, words, mixed, more than k shares, old formats",
+      fastCombineAgrees [("a", sharesA[2]!), ("b", sharesA[0]!)] &&
+        fastCombineAgrees [("a", wordsA[0]!), ("b", wordsA[1]!)] &&
+        (match convertShares .words [("x", sharesA[1]!)] with
+          | .ok [w] => fastCombineAgrees [("a", sharesA[0]!), ("b", w)]
+          | _ => false) &&
+        fastCombineAgrees (sharesC.map ("s", ·)) &&
+        fastCombineAgrees [("a", sharesC1[0]!), ("b", sharesC1[1]!)] &&
+        fastCombineAgrees [("a", sharesC2[2]!), ("b", sharesC2[0]!), ("c", sharesC2[1]!)] &&
+        fastCombineAgrees ((sharesOf .hex 5 9 (randBytes 31 300).1 32).map ("s", ·))⟩,
+    ⟨"fast combine path = recoverSecret: the same errors",
+      fastCombineAgrees [] false &&
+        fastCombineAgrees [("a", sharesA[0]!)] false &&
+        fastCombineAgrees [("a", sharesA[0]!), ("b", "qs3-nonsense")] false &&
+        fastCombineAgrees [("a", sharesA[0]!), ("b", sharesB[1]!)] false &&
+        fastCombineAgrees [("a", wordsA[0]!), ("b", sharesA[1]!), ("c", wordsA[2]!)] false &&
+        fastCombineAgrees [("a", sharesA[0]!), ("b", sharesA[0]!)] false &&
+        fastCombineAgrees [("a", sharesA[0]!), ("b", damage sharesA[1]! 30)] false &&
+        fastCombineAgrees [("a", sharesC[0]!), ("b", sharesC1[1]!)] false &&
+        fastCombineAgrees [("f", forgedC), ("b", sharesC[1]!)] false &&
+        fastCombineAgrees [("c", cancelOn .v3), ("h4", (gapShares .v3).1[3]!),
+          ("h3", (gapShares .v3).1[2]!)] false⟩,
+    ⟨"fast combine path = recoverSecret: forged share refused, and named with k + 2 shares",
+      fastCombineAgrees [("f", forgedC), ("b", sharesC[1]!), ("c", sharesC[2]!)] false &&
+        fastCombineAgrees [("b", sharesC[1]!), ("forged.txt", forgedC), ("c", sharesC[2]!),
+          ("d", sharesC[3]!)] false &&
+        errContains (recoverSecretBytes [("b", sharesC[1]!), ("forged.txt", forgedC),
+          ("c", sharesC[2]!), ("d", sharesC[3]!)]) "forged.txt is the odd one out"⟩,
     ⟨"input: a file with one hex share is one share",
       fileShares "f" (sharesA[0]! ++ "\n") == [("f", sharesA[0]! ++ "\n")]⟩,
     ⟨"input: a file with several hex shares has one per line",
