@@ -556,7 +556,7 @@ word count, zero padding bits), and the checksum.
 
 ### Format stability
 
-The `qs3` format is frozen. From v0.17.0 on, the project promises:
+The `qs3` format is frozen. From v0.18.0 on, the project promises:
 
 1. **Every later version of qedshare reads `qs3` shares**, hex and words (version 3), written
    by any release since v0.7.0, the first one that wrote `qs3`.
