@@ -12,7 +12,8 @@ deterministically. `QedShareCli.Main` only reads input, fetches OS randomness, a
 * `convertShares`: share strings → the same shares in the other form
 * `verifyShares`: share strings → "they rebuild a secret", without returning the secret
 * `describeShares`: share strings → what each share says about itself (`info`)
-* `stdinShares`, `fileShares`: the text of stdin or of a file → labelled share strings
+* `stdinShares`, `fileShares` (and `stdinShareRanges`, `fileShareRanges`, which do not copy the
+  shares out of the text): the text of stdin or of a file → labelled share strings
 
 Error messages never contain secret bytes or share payloads.
 -/
@@ -352,11 +353,6 @@ def describeShares (inputs : List (String × String)) : Except String (List Stri
 
 /-! ## From input text to share strings -/
 
-/-- Remove a leading byte-order mark, which some editors put at the start of a text file. -/
-def dropBom (s : String) : String :=
-  -- Only the first character is looked at: the text may be many megabytes long.
-  if s.startsWith "\uFEFF" then (s.drop 1).toString else s
-
 /-- `true` if the text is empty or only whitespace: what `(trimWs s).isEmpty` says, without
 building the trimmed text (`isBlank_eq`). -/
 def isBlank (s : String) : Bool := s.all Char.isWhitespace
@@ -395,30 +391,66 @@ def looksHexLine (s : String) : Bool :=
   let j := skipWsEnd bs bs.size bs.size
   scanHex bs j bs.size i false
 
-/-- The non-blank lines of a text, each with its line number (counting from 1). -/
-def numberedLines (text : String) : List (Nat × String) :=
-  (((dropBom text).splitOn "\n").zipIdx.filter fun (l, _) => !isBlank l).map
-    fun (l, i) => (i + 1, l)
+/-- Loop for `lineRanges`: `start` is where the current line begins, `i` the byte looked at. -/
+def lineRangesFrom (bs : ByteArray) : Nat → Nat → Nat → Array (Nat × Nat) → List (Nat × Nat)
+  | 0, start, _, acc => (acc.push (start, bs.size)).toList
+  | n + 1, start, i, acc =>
+    if i ≥ bs.size then (acc.push (start, bs.size)).toList
+    else if bs.get! i == 10 then lineRangesFrom bs n (i + 1) (i + 1) (acc.push (start, i))
+    else lineRangesFrom bs n start (i + 1) acc
+
+/-- The lines of the bytes from `start` on, as byte ranges `(from, to)` without the line feeds.
+(A line feed is a single byte in UTF-8, and no byte of a longer character equals it.) -/
+def lineRanges (bs : ByteArray) (start : Nat) : List (Nat × Nat) :=
+  lineRangesFrom bs bs.size start start #[]
+
+/-- The size of a UTF-8 byte order mark at the start of the bytes: 3, or 0 if there is none. -/
+def bomSize (bs : ByteArray) : Nat :=
+  if bs.size ≥ 3 && bs.get! 0 == 0xEF && bs.get! 1 == 0xBB && bs.get! 2 == 0xBF then 3 else 0
+
+/-- Bytes `a` to `b` as text. (Empty if they are not UTF-8, which does not happen for a line or
+the whole of a text.) -/
+def sliceText (bs : ByteArray) (a b : Nat) : String :=
+  (String.fromUTF8? (bs.extract a b)).getD ""
+
+/-- The non-blank lines of a text (given as its UTF-8 bytes): line number (counting from 1),
+byte range, and whether the line looks like a hex share. The lines are not copied out of the
+text: a share can be megabytes long, and a file can hold many. -/
+def numberedRanges (bs : ByteArray) : List (Nat × Nat × Nat × Bool) :=
+  (lineRanges bs (bomSize bs)).zipIdx.filterMap fun ((a, b), i) =>
+    let l := sliceText bs a b
+    if isBlank l then none else some (i + 1, a, b, looksHexLine l)
+
+/-- The shares on stdin (given as UTF-8 bytes): one per non-blank line, labelled by line number,
+as byte ranges (`sliceText` gives the share). -/
+def stdinShareRanges (bs : ByteArray) : List (String × Nat × Nat) :=
+  (numberedRanges bs).map fun (n, a, b, _) => (s!"stdin line {n}", a, b)
 
 /-- The shares on stdin: one per non-blank line, labelled by line number. -/
 def stdinShares (text : String) : List (String × String) :=
-  (numberedLines text).map fun (n, l) => (s!"stdin line {n}", l)
+  (stdinShareRanges text.toUTF8).map fun (label, a, b) => (label, sliceText text.toUTF8 a b)
 
-/-- The shares in the file `name` with contents `text`.
+/-- The shares in the file `name` with contents `bs` (UTF-8 bytes), as byte ranges (`sliceText`
+gives the share).
 
 A file usually holds one share, and a word share may be wrapped over several lines, so the whole
 file is one share when it has a single non-blank line or reads as one share. A file may also hold
 several shares, one per line (what `split` prints): that is how it is read when every line looks
 like a hex share, or when the file as a whole is not a share but at least one of its lines is.
 Then each share is labelled with its line number. -/
+def fileShareRanges (name : String) (bs : ByteArray) : List (String × Nat × Nat) :=
+  let whole := [(name, bomSize bs, bs.size)]
+  let lines := numberedRanges bs
+  let perLine := lines.map fun (n, a, b, _) => (s!"{name} line {n}", a, b)
+  if lines.length ≤ 1 then whole
+  else if lines.all fun (_, _, _, hex) => hex then perLine
+  else if (decodeShare name (sliceText bs (bomSize bs) bs.size)).toBool then whole
+  else if perLine.any fun (label, a, b) => (decodeShare label (sliceText bs a b)).toBool then
+    perLine
+  else whole
+
+/-- The shares in the file `name` with contents `text` (see `fileShareRanges`). -/
 def fileShares (name text : String) : List (String × String) :=
-  let text := dropBom text
-  let lines := numberedLines text
-  let perLine := lines.map fun (n, l) => (s!"{name} line {n}", l)
-  if lines.length ≤ 1 then [(name, text)]
-  else if lines.all fun (_, l) => looksHexLine l then perLine
-  else if (decodeShare name text).toBool then [(name, text)]
-  else if perLine.any fun (label, l) => (decodeShare label l).toBool then perLine
-  else [(name, text)]
+  (fileShareRanges name text.toUTF8).map fun (label, a, b) => (label, sliceText text.toUTF8 a b)
 
 end QedShare.Cli

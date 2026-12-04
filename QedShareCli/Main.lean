@@ -97,7 +97,8 @@ input). -/
 partial def readStdinBytes : IO ByteArray := do
   let stdin ← IO.getStdin
   let rec loop (chunks : Array ByteArray) (total : Nat) : IO (Array ByteArray × Nat) := do
-    let chunk ← stdin.read 65536
+    -- Large chunks: the allocator gives them back when they are freed.
+    let chunk ← stdin.read (4 * 1024 * 1024)
     if chunk.isEmpty then return (chunks, total) else loop (chunks.push chunk) (total + chunk.size)
   let (chunks, total) ← loop #[] 0
   return chunks.foldl (· ++ ·) (ByteArray.emptyWithCapacity total)
@@ -176,21 +177,24 @@ def runSplit (k n : Nat) (input : Option String) (outDir : Option String) (form 
 
 /-- Read the shares from the files (one share each, or one per line), or one per non-blank line
 of stdin, and read each of them with `read` (given its label and its text). Each file is cut
-into shares (`fileShares`) and read before the next one is opened, so only what `read` returns
-is kept, not the text. The result is `read` applied to every labelled share string, in order:
+into shares (`fileShareRanges`; a share is copied out of the text only while it is read) and
+read before the next one is opened, so only what `read` returns is kept, not the text. The result is `read` applied to every labelled share string, in order:
 what the `…Bytes` functions of `FastCombine` and `FastInfo` take apart the same way. -/
 def readSharesWith {α : Type} (files : List String) (read : String → String → α) :
     IO (List (String × α)) :=
   if files.isEmpty then do
-    let some text := String.fromUTF8? (← readStdinBytes)
-      | throw (IO.userError "stdin is not text: give the shares as lines of text, one per line")
-    pure ((stdinShares text).map fun x => (x.1, read x.1 x.2))
+    -- The bytes are checked and cut as they are: turning megabytes of shares into a `String` and
+    -- back would copy them twice.
+    let bs ← readStdinBytes
+    if !bs.validateUTF8 then
+      throw (IO.userError "stdin is not text: give the shares as lines of text, one per line")
+    pure ((stdinShareRanges bs).map fun (label, a, b) => (label, read label (sliceText bs a b)))
   else do
     let perFile ← files.mapM fun f => do
-      let bytes ← withFile "read" f (IO.FS.readBinFile (System.FilePath.mk f))
-      let some text := String.fromUTF8? bytes
-        | throw (IO.userError s!"{f} is not a text file, so it does not hold a share")
-      pure ((fileShares f text).map fun x => (x.1, read x.1 x.2))
+      let bs ← withFile "read" f (IO.FS.readBinFile (System.FilePath.mk f))
+      if !bs.validateUTF8 then
+        throw (IO.userError s!"{f} is not a text file, so it does not hold a share")
+      pure ((fileShareRanges f bs).map fun (label, a, b) => (label, read label (sliceText bs a b)))
     pure perFile.flatten
 
 /-- Read labelled share strings: from the files (one share each, or one per line), or one per

@@ -116,6 +116,28 @@ def fastInfoAgrees (inputs : List (String × String)) : Bool :=
     | .error a, .error b => a == b
     | _, _ => false)
 
+/-- `stdinShares` and `fileShares` as they are specified: the text is cut at line feeds with
+`splitOn`, blank lines are dropped, and the rest is as in `fileShareRanges`. The executable
+works on byte ranges instead; the tests compare the two. -/
+def numberedLinesRef (text : String) : List (Nat × String) :=
+  let text := if text.startsWith "\uFEFF" then (text.drop 1).toString else text
+  ((text.splitOn "\n").zipIdx.filter fun (l, _) => !(trimWs l).isEmpty).map fun (l, i) => (i + 1, l)
+
+@[inherit_doc numberedLinesRef]
+def stdinSharesRef (text : String) : List (String × String) :=
+  (numberedLinesRef text).map fun (n, l) => (s!"stdin line {n}", l)
+
+@[inherit_doc numberedLinesRef]
+def fileSharesRef (name text : String) : List (String × String) :=
+  let text' := if text.startsWith "\uFEFF" then (text.drop 1).toString else text
+  let lines := numberedLinesRef text
+  let perLine := lines.map fun (n, l) => (s!"{name} line {n}", l)
+  if lines.length ≤ 1 then [(name, text')]
+  else if lines.all fun (_, l) => looksHex (trimWs l) then perLine
+  else if (decodeShare name text').toBool then [(name, text')]
+  else if perLine.any fun (label, l) => (decodeShare label l).toBool then perLine
+  else [(name, text')]
+
 /-- Run `decodePacked` (what the executable calls) and `decodeShare` (what the theorems are
 about) on the same text. `true` if they give the same record or the same error, and it is a
 record exactly when `wantOk`. (`decodePacked_eq` proves they always agree; this checks the
@@ -394,6 +416,15 @@ def cases : List TestCase :=
         sharesA[0]!, sharesA[0]! ++ "\r", "  " ++ sharesA[1]! ++ " \n", wordsA[0]!,
         sharesA[0]! ++ " " ++ sharesA[1]!] : List String).all fun l =>
         looksHexLine l == looksHex (trimWs l) && isBlank l == (trimWs l).isEmpty⟩,
+    ⟨"input: cutting by byte ranges gives the same shares as cutting the text at line feeds",
+      (["", "\n", "\n\n", " ", "a", "a\n", "\na", "a\nb", "a\r\nb\r\n", "\n\n a \n\n b\n \n",
+        "\uFEFF", "\uFEFFa\nb", "\uFEFF\n", "a\uFEFFb\nc", "é\nü-\n", "x-y\nz-w", "x-y\n\nz w",
+        sharesA[0]!, sharesA[0]! ++ "\n", String.intercalate "\n" sharesA,
+        String.intercalate "\r\n" sharesA ++ "\r\n", "\uFEFF" ++ String.intercalate "\n\n" sharesA,
+        wordsA[0]!, wordsA[0]!.replace " " "\n", String.intercalate "\n" wordsA,
+        sharesA[1]! ++ "\n" ++ wordsA[0]!, sharesA[1]! ++ "\nhello\n", "hello\nworld\n",
+        wordsA[0]!.replace " " "\n" ++ "\n\n" ++ sharesA[0]!] : List String).all fun t =>
+        stdinShares t == stdinSharesRef t && fileShares "f" t == fileSharesRef "f" t⟩,
     ⟨"input: a file with one hex share is one share",
       fileShares "f" (sharesA[0]! ++ "\n") == [("f", sharesA[0]! ++ "\n")]⟩,
     ⟨"input: a file with several hex shares has one per line",
