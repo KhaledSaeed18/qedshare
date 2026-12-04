@@ -58,6 +58,41 @@ theorem trimWs_of_not_ws (l : List Char) (h : ∀ c ∈ l, c.isWhitespace = fals
   trimWs_ofList l (fun c hc => h c (List.mem_of_mem_head? hc))
     (fun c hc => h c (List.mem_of_getLast? hc))
 
+/-- Either `dropWhile p` removes everything and every element passes `p`, or what is left has an
+element that fails `p`. -/
+theorem dropWhile_nil_or {α : Type} (p : α → Bool) (l : List α) :
+    (l.dropWhile p = [] ∧ l.all p = true) ∨
+      (∃ a ∈ l.dropWhile p, p a = false ∧ l.all p = false) := by
+  induction l with
+  | nil => left; simp
+  | cons a l ih =>
+    by_cases h : p a = true
+    · simpa [List.dropWhile, h] using ih
+    · right
+      exact ⟨a, by simp [List.dropWhile, h], by simpa using h, by simp [h]⟩
+
+/-- `isBlank` says what `(trimWs s).isEmpty` says. -/
+theorem isBlank_eq (s : String) : isBlank s = (trimWs s).isEmpty := by
+  rw [isBlank, String.all_bool_eq, trimWs]
+  rcases dropWhile_nil_or Char.isWhitespace s.toList with ⟨hd, ha⟩ | ⟨a, ham, hpa, ha⟩
+  · simp [hd, ha]
+  · rcases dropWhile_nil_or Char.isWhitespace (s.toList.dropWhile Char.isWhitespace).reverse with
+      ⟨-, ha2⟩ | ⟨b, hb, -, -⟩
+    · rw [List.all_eq_true] at ha2
+      rw [ha2 a (List.mem_reverse.mpr ham)] at hpa
+      cases hpa
+    · have hne : ((s.toList.dropWhile Char.isWhitespace).reverse.dropWhile
+          Char.isWhitespace).reverse ≠ [] := by
+        intro h0
+        rw [List.reverse_eq_nil_iff] at h0
+        rw [h0] at hb
+        cases hb
+      rw [ha]
+      cases hl : ((s.toList.dropWhile Char.isWhitespace).reverse.dropWhile
+          Char.isWhitespace).reverse with
+      | nil => exact absurd hl hne
+      | cons c cs => simp [String.ofList_eq_empty_iff]
+
 /-! ## Hex shares -/
 
 /-- A hex share contains no whitespace. -/

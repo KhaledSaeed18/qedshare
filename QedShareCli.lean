@@ -3,6 +3,8 @@ import QedShareCli.Pipeline
 import QedShareCli.Fast
 import QedShareCli.Main
 import QedShareCli.Facts
+import QedShareCli.Packed
+import QedShareCli.FastDecode
 import QedShareCli.FastCombine
 
 /-!

@@ -330,9 +330,47 @@ def dropBom (s : String) : String :=
   -- Only the first character is looked at: the text may be many megabytes long.
   if s.startsWith "\uFEFF" then (s.drop 1).toString else s
 
+/-- `true` if the text is empty or only whitespace: what `(trimWs s).isEmpty` says, without
+building the trimmed text (`isBlank_eq`). -/
+def isBlank (s : String) : Bool := s.all Char.isWhitespace
+
+/-- Position of the first byte from `i` on that is not whitespace (at most `n` steps). -/
+def skipWs (bs : ByteArray) : Nat → Nat → Nat
+  | 0, i => i
+  | n + 1, i =>
+    let b := bs.get! i
+    if b == 32 || b == 9 || b == 13 || b == 10 then skipWs bs n (i + 1) else i
+
+/-- Position after the last byte before `j` that is not whitespace (at most `n` steps). -/
+def skipWsEnd (bs : ByteArray) : Nat → Nat → Nat
+  | 0, j => j
+  | n + 1, j =>
+    let b := bs.get! (j - 1)
+    if j > 0 && (b == 32 || b == 9 || b == 13 || b == 10) then skipWsEnd bs n (j - 1) else j
+
+/-- Do the bytes from `i` to `j` contain a `-` (`dash`) and no whitespace (`ok`)? -/
+def scanHex (bs : ByteArray) (j : Nat) : Nat → Nat → Bool → Bool
+  | 0, _, dash => dash
+  | n + 1, i, dash =>
+    if i ≥ j then dash
+    else
+      let b := bs.get! i
+      if b == 32 || b == 9 || b == 13 || b == 10 then false
+      else scanHex bs j n (i + 1) (dash || b == 45)
+
+/-- What `looksHex (trimWs s)` says, read from the UTF-8 bytes of `s` without building lists of
+characters. (Whitespace and `-` are single bytes in UTF-8, and no byte of a longer character
+equals them, so looking at bytes gives the same answer as looking at characters.) Only used to
+decide how a file is cut into shares; the tests compare it with `looksHex (trimWs s)`. -/
+def looksHexLine (s : String) : Bool :=
+  let bs := s.toUTF8
+  let i := skipWs bs bs.size 0
+  let j := skipWsEnd bs bs.size bs.size
+  scanHex bs j bs.size i false
+
 /-- The non-blank lines of a text, each with its line number (counting from 1). -/
 def numberedLines (text : String) : List (Nat × String) :=
-  (((dropBom text).splitOn "\n").zipIdx.filter fun (l, _) => !(trimWs l).isEmpty).map
+  (((dropBom text).splitOn "\n").zipIdx.filter fun (l, _) => !isBlank l).map
     fun (l, i) => (i + 1, l)
 
 /-- The shares on stdin: one per non-blank line, labelled by line number. -/
@@ -351,7 +389,7 @@ def fileShares (name text : String) : List (String × String) :=
   let lines := numberedLines text
   let perLine := lines.map fun (n, l) => (s!"{name} line {n}", l)
   if lines.length ≤ 1 then [(name, text)]
-  else if lines.all fun (_, l) => looksHex (trimWs l) then perLine
+  else if lines.all fun (_, l) => looksHexLine l then perLine
   else if (decodeShare name text).toBool then [(name, text)]
   else if perLine.any fun (label, l) => (decodeShare label l).toBool then perLine
   else [(name, text)]

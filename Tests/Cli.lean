@@ -316,6 +316,12 @@ def cases : List TestCase :=
           ("d", sharesC[3]!)] false &&
         errContains (recoverSecretBytes [("b", sharesC[1]!), ("forged.txt", forgedC),
           ("c", sharesC[2]!), ("d", sharesC[3]!)]) "forged.txt is the odd one out"⟩,
+    ⟨"input: looksHexLine and isBlank agree with the list versions",
+      (["", " ", "\t\r\n ", "-", " - ", "a-b", " a-b\r", "a -b", "a- b", "ab", " ab ", "a b",
+        "é-é", " é-é\t", "é é-", "-\u00a0", "\u2028-", "a-b\n", "\r\na-b", "--", "- -", "a\tb-",
+        sharesA[0]!, sharesA[0]! ++ "\r", "  " ++ sharesA[1]! ++ " \n", wordsA[0]!,
+        sharesA[0]! ++ " " ++ sharesA[1]!] : List String).all fun l =>
+        looksHexLine l == looksHex (trimWs l) && isBlank l == (trimWs l).isEmpty⟩,
     ⟨"input: a file with one hex share is one share",
       fileShares "f" (sharesA[0]! ++ "\n") == [("f", sharesA[0]! ++ "\n")]⟩,
     ⟨"input: a file with several hex shares has one per line",
