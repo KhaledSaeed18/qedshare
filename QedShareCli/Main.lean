@@ -189,12 +189,11 @@ def readShares (files : List String) : IO (List (String × String)) :=
 def runCombine (files : List String) (out : Option String) : IO Unit := do
   -- Before reading anything: an output file that exists is a mistake in the command.
   if let some path := out then refuseExisting (System.FilePath.mk path)
-  -- `recoverSecretBytes` is `recoverSecret` (`recoverSecretBytes_eq`), with each share's payload
-  -- kept as a byte array instead of a list.
+  -- `recoverSecretBytes` is `recoverSecret` (`recoverSecretBytes_eq`), computed on byte arrays
+  -- instead of lists.
   match recoverSecretBytes (← readShares files) with
   | .error msg => throw (IO.userError msg)
-  | .ok secret =>
-    let bytes := ByteArray.mk secret.toArray
+  | .ok bytes =>
     match out with
     | none =>
       let stdout ← IO.getStdout

@@ -87,13 +87,24 @@ def fastAgrees (k n : Nat) (secret : List UInt8) (seed : UInt32) (form : ShareFo
 (`recoverSecretBytes_eq` proves they always agree; this checks the compiled code.) -/
 def fastCombineAgrees (inputs : List (String × String)) (wantOk : Bool := true) : Bool :=
   (match recoverSecretBytes inputs, recoverSecret inputs with
-    | .ok a, .ok b => wantOk && a == b
+    | .ok a, .ok b => wantOk && a.data.toList == b
     | .error a, .error b => !wantOk && a == b
     | _, _ => false) &&
   (match verifySharesBytes inputs, verifyShares inputs with
     | .ok a, .ok b => wantOk && a == b
     | .error a, .error b => !wantOk && a == b
     | _, _ => false)
+
+/-- Run `decodePacked` (what the executable calls) and `decodeShare` (what the theorems are
+about) on the same text. `true` if they give the same record or the same error, and it is a
+record exactly when `wantOk`. (`decodePacked_eq` proves they always agree; this checks the
+compiled code.) -/
+def fastDecodeAgrees (s : String) (wantOk : Bool := true) : Bool :=
+  match decodePacked "l" s, decodeShare "l" s with
+  | .ok p, .ok r => wantOk && p.setId == r.setId && p.k == r.k && p.x == r.share.x &&
+      p.fmt == r.fmt && p.token == r.token && p.ys == r.share.ys
+  | .error a, .error b => !wantOk && a == b
+  | _, _ => false
 
 /-- The same kind of split of "abc", written as words. -/
 def wordsA : List String := sharesOf .words 2 3 "abc".toUTF8.toList 1
@@ -288,6 +299,22 @@ def cases : List TestCase :=
         fastAgrees 5 4 [1, 2] 24 .hex .v3 false && fastAgrees 2 256 [1, 2] 25 .hex .v3 false &&
         fastAgrees 2 3 (randBytes 14 200).1 26 .words .v3 false &&
         fastAgrees 14 20 [1] 27 .words .v3 false⟩,
+    ⟨"fast share reader = decodeShare: hex shares of every format, with whitespace around",
+      (sharesA ++ sharesC ++ sharesC1 ++ sharesC2 ++ sharesOf .hex 5 9 (randBytes 31 300).1 32).all
+          (fastDecodeAgrees ·) &&
+        fastDecodeAgrees (sharesA[0]! ++ "\n") && fastDecodeAgrees (sharesA[0]! ++ " \t\r\n") &&
+        fastDecodeAgrees ("  " ++ sharesA[1]!) && fastDecodeAgrees ("\n" ++ sharesC[2]! ++ "\n") &&
+        fastDecodeAgrees (sharesC[0]!.map Char.toUpper |>.replace "QS3" "qs3")⟩,
+    ⟨"fast share reader = decodeShare: word shares",
+      wordsA.all (fastDecodeAgrees ·) && fastDecodeAgrees (" " ++ wordsA[0]! ++ "\n")⟩,
+    ⟨"fast share reader = decodeShare: the same errors",
+      (["", " ", "-", "qs3-", "qs3", "qs9-00000000-02-01-00-00000000", "hello world",
+        sharesA[0]! ++ "x", sharesA[0]! ++ " x", sharesA[0]! ++ "\u00a0", "é" ++ sharesA[0]!,
+        sharesA[0]! ++ "-00", (sharesA[0]!.take 30).toString, damage sharesA[1]! 30,
+        damage sharesA[1]! 2, damage sharesA[1]! 5, damageToken sharesC[0]!,
+        sharesA[0]!.replace "qs3" "qs2", sharesC1[0]!.replace "qs1" "qs3",
+        sharesA[0]! ++ "\n" ++ sharesA[1]!, wordsA[0]! ++ " zzzz", sharesA[0]!.replace "-" " "] :
+          List String).all (fastDecodeAgrees · false)⟩,
     ⟨"fast combine path = recoverSecret: hex, words, mixed, more than k shares, old formats",
       fastCombineAgrees [("a", sharesA[2]!), ("b", sharesA[0]!)] &&
         fastCombineAgrees [("a", wordsA[0]!), ("b", wordsA[1]!)] &&

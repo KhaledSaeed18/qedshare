@@ -143,4 +143,114 @@ theorem mapM_map {α β γ ε : Type} (f : α → Except ε β) (g : β → γ) 
     | ok b => cases l.mapM f <;> rfl
 
 
+/-! ## The same, with the result as a byte array
+
+`combinePacked` still returns the rebuilt bytes as a list. `combineBytes` writes them into a byte
+array and compares byte arrays, so nothing as long as the secret is ever a list. -/
+
+/-- A list of field elements as a byte array. -/
+def packBytes (l : List GF256) : ByteArray := (l.map (·.val)).toByteArray
+
+/-- Loop for `interpolateBytes`: bytes `b, b + 1, …` (`n` of them) are appended to `acc`. -/
+def interpolateInto (ws : List GF256) (ps : List PackedRecord) : Nat → Nat → ByteArray → ByteArray
+  | 0, _, acc => acc
+  | n + 1, b, acc =>
+    interpolateInto ws ps n (b + 1) (acc.push (dot ws (ps.map fun p => ⟨p.payload.get! b⟩)).val)
+
+/-- `interpolatePacked`, written into a byte array (`interpolateBytes_eq`). -/
+def interpolateBytes (ws : List GF256) (ps : List PackedRecord) : ByteArray :=
+  let len := (ps.head?.map (·.payload.size)).getD 0
+  interpolateInto ws ps len 0 (ByteArray.emptyWithCapacity len)
+
+/-- Loop for `sameByteArrays`: the XOR of each pair of bytes is OR-ed into `acc`. -/
+def diffInto (a b : ByteArray) : Nat → Nat → UInt8 → UInt8
+  | 0, _, acc => acc
+  | n + 1, i, acc => diffInto a b n (i + 1) (acc ||| (a.get! i ^^^ b.get! i))
+
+/-- `sameBytes` on byte arrays: equality without stopping at the first difference
+(`sameByteArrays_eq`). -/
+def sameByteArrays (a b : ByteArray) : Bool :=
+  a.size == b.size && diffInto a b a.size 0 0 == 0
+
+/-- `combine` on packed records, with the rebuilt bytes as a byte array (`combineBytes_eq`). -/
+def combineBytes (k : Nat) (ps : List PackedRecord) : Except CombineError ByteArray :=
+  if ps.length < k then .error .tooFewShares
+  else if ps.any (·.x == 0) then .error .zeroIndex
+  else if !(ps.map (·.x)).Nodup then .error .duplicateIndex
+  else if !ps.all (·.payload.size == (ps.head?.map (·.payload.size)).getD 0) then
+    .error .lengthMismatch
+  else if !(ps.drop k).all (fun p => sameByteArrays
+      (interpolateBytes (lagrangeWeightsAt p.x ((ps.take k).map (·.x))) (ps.take k))
+      p.payload) then
+    .error .inconsistent
+  else .ok (interpolateBytes (lagrangeWeights (ps.map (·.x))) ps)
+
+/-- The bytes of a byte array, as a list, as a byte array again. -/
+theorem toByteArray_toList (a : ByteArray) : a.data.toList.toByteArray = a := by
+  apply ByteArray.ext; simp
+
+/-- Unpacking packed bytes gives the list back. -/
+theorem toList_packBytes (l : List GF256) : (packBytes l).data.toList.map GF256.mk = l := by
+  simp [packBytes, List.map_map, Function.comp_def]
+
+/-- Reading the bytes of an array one by one gives the list of its bytes. -/
+theorem map_get!_range (a : ByteArray) :
+    (List.range' 0 a.size).map a.get! = a.data.toList := by
+  obtain ⟨data⟩ := a
+  apply List.ext_getElem
+  · simp [ByteArray.size]
+  · intro i h1 h2
+    have hi : i < data.size := by simpa [ByteArray.size] using h1
+    simp [ByteArray.get!, hi]
+
+/-- `interpolateInto` appends the interpolated bytes. -/
+theorem interpolateInto_eq (ws : List GF256) (ps : List PackedRecord) (n b : Nat)
+    (acc : ByteArray) :
+    interpolateInto ws ps n b acc = acc ++ ((List.range' b n).map fun b =>
+      (dot ws (ps.map fun p => (⟨p.payload.get! b⟩ : GF256))).val).toByteArray := by
+  induction n generalizing b acc with
+  | zero => simp [interpolateInto]
+  | succ n ih =>
+    rw [interpolateInto, ih, List.range'_succ, List.map_cons, ← List.singleton_append,
+      List.toByteArray_append, ← ByteArray.append_assoc, ByteArray.append_toByteArray_singleton]
+
+/-- `interpolateBytes` is `interpolatePacked`, packed. -/
+theorem interpolateBytes_eq (ws : List GF256) (ps : List PackedRecord) :
+    interpolateBytes ws ps = packBytes (interpolatePacked ws ps) := by
+  have he : ∀ n, ByteArray.emptyWithCapacity n = ByteArray.empty := fun _ => rfl
+  simp [interpolateBytes, interpolatePacked, interpolateInto_eq, packBytes, List.map_map,
+    Function.comp_def, List.range_eq_range', he]
+
+/-- `diffInto` is the OR of the XORs of the bytes it reads. -/
+theorem diffInto_eq (a b : ByteArray) (n i : Nat) (acc : UInt8) :
+    diffInto a b n i acc
+      = ((List.range' i n).map fun i => a.get! i ^^^ b.get! i).foldl (· ||| ·) acc := by
+  induction n generalizing i acc with
+  | zero => rfl
+  | succ n ih => simp [diffInto, ih, List.range'_succ]
+
+/-- `sameByteArrays` is `sameBytes` on the lists of the bytes. -/
+theorem sameByteArrays_eq (a b : ByteArray) :
+    sameByteArrays a b = sameBytes (a.data.toList.map GF256.mk) (b.data.toList.map GF256.mk) := by
+  simp only [sameByteArrays, sameBytes, diffInto_eq, List.length_map, Array.length_toList,
+    ByteArray.size_data]
+  by_cases h : a.size = b.size
+  · have hz : (List.range' 0 a.size).map (fun i => a.get! i ^^^ b.get! i)
+        = List.zipWith (fun u v => (u + v).val) (a.data.toList.map GF256.mk)
+            (b.data.toList.map GF256.mk) := by
+      rw [List.zipWith_map, ← map_get!_range a, ← map_get!_range b, ← h, List.zipWith_map,
+        List.zipWith_self]
+      rfl
+    rw [hz]
+  · have hf : (a.size == b.size) = false := by simpa using h
+    simp only [hf, Bool.false_and]
+
+/-- `combineBytes` is `combinePacked`, with the result packed. -/
+theorem combineBytes_eq (k : Nat) (ps : List PackedRecord) :
+    combineBytes k ps = (combinePacked k ps).map packBytes := by
+  unfold combineBytes combinePacked
+  simp only [interpolateBytes_eq, sameByteArrays_eq, toList_packBytes, PackedRecord.ys]
+  repeat' split
+  all_goals first | rfl | simp only [*, ↓reduceIte, Except.map, Bool.false_eq_true]
+
 end QedShare.Cli

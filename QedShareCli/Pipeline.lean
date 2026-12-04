@@ -256,8 +256,17 @@ def convertShares (form : ShareForm) (inputs : List (String × String)) :
 /-- A byte count in words: `1 byte`, `5 bytes`. -/
 def bytesText (n : Nat) : String := if n == 1 then "1 byte" else s!"{n} bytes"
 
-/-- What `verify` prints for shares that rebuild a secret of `secretLen` bytes: only the number of
-shares and the secret's length, never the secret. -/
+/-- What `verify` prints for `count` shares that rebuild a secret of `secretLen` bytes: only
+those two numbers, never the secret. `weak` adds the note for old `qs1` shares given without an
+extra share. -/
+def verifyMessage (count secretLen : Nat) (weak : Bool) : String :=
+  let note := if weak then
+      " (old qs1 shares: with exactly the threshold number of shares only accidental damage is \
+        detected, not forgery)"
+    else ""
+  s!"ok: the {count} shares fit together and rebuild a secret of {bytesText secretLen}{note}"
+
+/-- What `verify` prints for shares that rebuild a secret of `secretLen` bytes. -/
 def verifyReport (inputs : List (String × String)) (secretLen : Nat) : String :=
   let weak : Bool := match inputs with
     | (label, s) :: _ =>
@@ -265,12 +274,7 @@ def verifyReport (inputs : List (String × String)) (secretLen : Nat) : String :
       | .ok r => r.fmt == .v1 && inputs.length ≤ r.k.toNat
       | .error _ => false
     | [] => false
-  let note := if weak then
-      " (old qs1 shares: with exactly the threshold number of shares only accidental damage is \
-        detected, not forgery)"
-    else ""
-  s!"ok: the {inputs.length} shares fit together and rebuild a secret of \
-    {bytesText secretLen}{note}"
+  verifyMessage inputs.length secretLen weak
 
 /-- Check that the shares rebuild a secret, exactly as `recoverSecret` does, and say so without
 returning the secret: the message only has the number of shares and the secret's length. -/

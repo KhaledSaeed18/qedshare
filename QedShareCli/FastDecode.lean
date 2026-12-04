@@ -48,8 +48,12 @@ def checksumPacked (p : PackedRecord) : UInt32 :=
 def encodePacked (p : PackedRecord) : ByteArray :=
   let head : List Char := tag p.fmt ++ '-' :: Hex.encode (Crc32.toBytes p.setId) ++
     '-' :: Hex.encode [p.k] ++ '-' :: Hex.encode [p.x.val] ++ ['-']
-  let tail : List Char := tokenField p.record ++
-    '-' :: Hex.encode (Crc32.toBytes (checksumPacked p))
+  -- The token field, as `tokenField` writes it (without building the record, whose payload
+  -- would be a list).
+  let tok : List Char := match p.fmt with
+    | .v3 => '-' :: Hex.encode (p.token.map (·.val))
+    | _ => []
+  let tail : List Char := tok ++ '-' :: Hex.encode (Crc32.toBytes (checksumPacked p))
   hexInto p.payload p.payload.size 0 (head.map Char.toUInt8).toByteArray ++
     (tail.map Char.toUInt8).toByteArray
 
@@ -105,16 +109,6 @@ def decodePacked (label : String) (s : String) : Except String PackedRecord :=
   | none => (decodeShare label s).map packRecord
 
 /-! ## `decodePacked = decodeShare`, packed -/
-
-/-- Reading the bytes of an array one by one gives the list of its bytes. -/
-theorem map_get!_range (a : ByteArray) :
-    (List.range' 0 a.size).map a.get! = a.data.toList := by
-  obtain ⟨data⟩ := a
-  apply List.ext_getElem
-  · simp [ByteArray.size]
-  · intro i h1 h2
-    have hi : i < data.size := by simpa [ByteArray.size] using h1
-    simp [ByteArray.get!, hi]
 
 /-- `crcInto` is the CRC fold over the bytes it reads. -/
 theorem crcInto_eq (src : ByteArray) (n i : Nat) (st : UInt32) :
@@ -215,6 +209,8 @@ theorem encodePacked_eq (p : PackedRecord) :
   congr 2
   simp [encodeChars, PackedRecord.record, PackedRecord.share, PackedRecord.ys, List.map_map,
     Function.comp_def]
+  unfold tokenField
+  cases p.fmt <;> rfl
 
 /-- The whitespace character with byte `b` (a space for any other byte). -/
 def wsChar (b : UInt8) : Char :=
@@ -270,9 +266,7 @@ theorem decodePacked_eq (label s : String) :
     apply String.toByteArray_inj.mp
     rw [String.toByteArray_ofList, List.utf8Encode_append, utf8Encode_wsChar _ hws,
       ← encodePacked_eq]
-    have hrest : ∀ a : ByteArray, a.data.toList.toByteArray = a := by
-      intro a; apply ByteArray.ext; simp
-    rw [hrest]
+    rw [toByteArray_toList]
     exact hbs
   have hns := hex_not_ws p.record
   have htrim : trimWs s = Encoding.encode p.record := by

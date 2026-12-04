@@ -1,4 +1,5 @@
 import QedShareCli.FastDecode
+import QedShareCli.FastUntag
 
 /-!
 # A memory-light `recoverSecret` for the executable
@@ -9,11 +10,13 @@ A list costs 24 bytes of memory per element, so a 1 MiB secret needed about 35 M
 700 MB for 20 shares.
 
 `recoverSecretBytes` reads each share straight into a `PackedRecord` (`decodePacked`), whose
-payload is a `ByteArray` (1 byte per byte). The checks, the interpolation and the odd-share-out
-hint then read the bytes from the arrays.
+payload is a `ByteArray` (1 byte per byte). The checks, the interpolation (`combineBytes`), the
+tag and token check (`untagBytes`) and the odd-share-out hint all work on byte arrays, and the
+secret is returned as a byte array. Nothing as long as the secret is ever a list.
 
 `recoverSecretBytes_eq` proves that it returns exactly what `recoverSecret` returns, for every
-input. So everything proven about `recoverSecret` holds for what the executable runs.
+input: the same secret (as a byte array), or the same error. So everything proven about
+`recoverSecret` holds for what the executable runs.
 -/
 
 namespace QedShare.Cli
@@ -29,16 +32,16 @@ def oddOneOutPacked (k : Nat) (fmt : Fmt) (labelled : List (String × PackedReco
   else
     let fitsWithout (i : Nat) : Bool :=
       let rest := (labelled.eraseIdx i).map (·.2)
-      match combinePacked k rest with
-      | .ok tagged => (untagSecret fmt k tagged (rest.map fun p => (p.x, p.token))).isSome
+      match combineBytes k rest with
+      | .ok tagged => (untagBytes fmt k tagged (rest.map fun p => (p.x, p.token))).isSome
       | .error _ => false
     match (List.range m).filter fitsWithout with
     | [i] => labelled[i]?.map (·.1)
     | _ => none
 
-/-- Rebuild the secret from labelled share strings, keeping each payload as a byte array.
-Returns exactly what `recoverSecret` returns (`recoverSecretBytes_eq`). -/
-def recoverSecretBytes (inputs : List (String × String)) : Except String (List UInt8) := do
+/-- Rebuild the secret from labelled share strings, on byte arrays throughout.
+Returns exactly what `recoverSecret` returns, as a byte array (`recoverSecretBytes_eq`). -/
+def recoverSecretBytes (inputs : List (String × String)) : Except String ByteArray := do
   if inputs.isEmpty then throw "no shares given"
   let labelled ← inputs.mapM fun (label, s) => do pure (label, ← decodePacked label s)
   let packed := labelled.map (·.2)
@@ -52,7 +55,7 @@ def recoverSecretBytes (inputs : List (String × String)) : Except String (List 
   let k := first.k.toNat
   if packed.length < k then
     throw s!"this secret needs {k} shares, but only {packed.length} were given"
-  match combinePacked k packed with
+  match combineBytes k packed with
   | .error .inconsistent =>
     match oddOneOutPacked k first.fmt labelled with
     | some label =>
@@ -61,7 +64,7 @@ def recoverSecretBytes (inputs : List (String × String)) : Except String (List 
     | none => throw (describeCombineError .inconsistent)
   | .error e => throw (describeCombineError e)
   | .ok tagged =>
-    match untagSecret first.fmt k tagged (packed.map fun p => (p.x, p.token)) with
+    match untagBytes first.fmt k tagged (packed.map fun p => (p.x, p.token)) with
     | some secret => pure secret
     | none =>
       match first.fmt with
@@ -69,10 +72,20 @@ def recoverSecretBytes (inputs : List (String × String)) : Except String (List 
       | _ => throw "integrity check failed: the shares do not fit together \
           (a wrong, damaged or forged share?)"
 
+/-- `verifyReport`, reading the first share with `decodePacked` (`verifyReportBytes_eq`). -/
+def verifyReportBytes (inputs : List (String × String)) (secretLen : Nat) : String :=
+  let weak : Bool := match inputs with
+    | (label, s) :: _ =>
+      match decodePacked label s with
+      | .ok p => p.fmt == .v1 && inputs.length ≤ p.k.toNat
+      | .error _ => false
+    | [] => false
+  verifyMessage inputs.length secretLen weak
+
 /-- `verifyShares` with the memory-light `recoverSecretBytes` (`verifySharesBytes_eq`). -/
 def verifySharesBytes (inputs : List (String × String)) : Except String String := do
   let secret ← recoverSecretBytes inputs
-  pure (verifyReport inputs secret.length)
+  pure (verifyReportBytes inputs secret.size)
 
 /-! ## `recoverSecretBytes = recoverSecret` -/
 
@@ -112,22 +125,36 @@ theorem oddOneOutPacked_eq (k : Nat) (fmt : Fmt) (labelled : List (String × Sha
   have htok : ∀ rs : List ShareRecord,
       (rs.map packRecord).map (fun p => (p.x, p.token)) = tokensOf rs := by
     intro rs; simp [tokensOf, List.map_map, Function.comp_def, packRecord_fields]
+  have hfit : ∀ rs : List ShareRecord,
+      (match combineBytes k (rs.map packRecord) with
+        | .ok tagged => (untagBytes fmt k tagged
+            ((rs.map packRecord).map fun p => (p.x, p.token))).isSome
+        | .error _ => false)
+      = (match combine k (rs.map (·.share)) with
+        | .ok tagged => (untagSecret fmt k tagged (tokensOf rs)).isSome
+        | .error _ => false) := by
+    intro rs
+    rw [combineBytes_eq, combinePacked_eq, hshare, htok]
+    cases combine k (rs.map (·.share)) with
+    | error e => rfl
+    | ok tagged => simp [Except.map, untagBytes_eq, toList_packBytes]
   unfold oddOneOutPacked oddOneOut
-  simp only [hlen, hrest, combinePacked_eq, hshare, htok, List.length_map, List.getElem?_map,
-    Option.map_map, Function.comp_def]
+  simp only [hlen, hrest, hfit, List.length_map, List.getElem?_map, Option.map_map,
+    Function.comp_def]
   rfl
 
 /-- **The memory-light path computes exactly `recoverSecret`.** For every input,
-`recoverSecretBytes` returns what `recoverSecret` returns: the same secret, or the same error. -/
+`recoverSecretBytes` returns what `recoverSecret` returns: the same secret, as a byte array, or
+the same error. -/
 theorem recoverSecretBytes_eq (inputs : List (String × String)) :
-    recoverSecretBytes inputs = recoverSecret inputs := by
+    recoverSecretBytes inputs = (recoverSecret inputs).map List.toByteArray := by
   unfold recoverSecretBytes recoverSecret
   have hthrow : ∀ {β : Type} (m : String) (f : Unit → Except String β),
       ((throw m : Except String Unit) >>= f) = .error m := fun _ _ => rfl
   have hb : ∀ {β γ : Type} (a : β) (f : β → Except String γ),
       ((Except.ok a : Except String β) >>= f) = f a := fun _ _ => rfl
   by_cases h0 : inputs.isEmpty = true
-  · simp only [h0, ↓reduceIte, hthrow]
+  · simp only [h0, ↓reduceIte, hthrow]; rfl
   simp only [h0, Bool.false_eq_true, ↓reduceIte]
   rw [mapM_pack]
   cases hm : inputs.mapM (fun (x : String × String) => match x with
@@ -155,13 +182,54 @@ theorem recoverSecretBytes_eq (inputs : List (String × String)) :
       simp [List.map_map, Function.comp_def, share_packRecord]
     have htok : (records.map packRecord).map (fun p => (p.x, p.token)) = tokensOf records := by
       simp [tokensOf, List.map_map, Function.comp_def, packRecord_fields]
-    simp only [hhead, combinePacked_eq, hshare, htok, List.length_map, List.all_map,
-      Function.comp_def, packRecord_fields]
-    rfl
+    simp only [hhead, combineBytes_eq, combinePacked_eq, hshare, htok, List.length_map,
+      List.all_map, Function.comp_def, packRecord_fields]
+    by_cases h1 : (records.all fun x => x.setId == records.head!.setId) = true
+    case neg => simp only [h1, Bool.not_false, ↓reduceIte, hthrow]
+    by_cases h2 : (records.all fun x => x.k == records.head!.k) = true
+    case neg =>
+      simp only [h1, h2, Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte, hthrow]
+    by_cases h3 : (records.all fun x => x.fmt == records.head!.fmt) = true
+    case neg =>
+      simp only [h1, h2, h3, Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte, hthrow]
+    by_cases h4 : records.length < records.head!.k.toNat
+    · simp only [h1, h2, h3, h4, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hthrow]
+    simp only [h1, h2, h3, h4, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    cases hc : combine records.head!.k.toNat (records.map (·.share)) with
+    | error e =>
+      cases e
+      case inconsistent =>
+        simp only [Except.map]
+        cases oddOneOut records.head!.k.toNat records.head!.fmt labelled <;> rfl
+      all_goals rfl
+    | ok tagged =>
+      simp only [Except.map, untagBytes_eq, toList_packBytes]
+      cases hu : untagSecret records.head!.fmt records.head!.k.toNat tagged (tokensOf records) with
+      | some secret => rfl
+      | none =>
+        simp only [Option.map]
+        generalize records.head!.fmt = f
+        cases f <;> rfl
+
+/-- `verifyReportBytes` is `verifyReport`. -/
+theorem verifyReportBytes_eq (inputs : List (String × String)) (secretLen : Nat) :
+    verifyReportBytes inputs secretLen = verifyReport inputs secretLen := by
+  unfold verifyReportBytes verifyReport
+  cases inputs with
+  | nil => rfl
+  | cons a rest =>
+    obtain ⟨label, s⟩ := a
+    simp only [decodePacked_eq]
+    cases decodeShare label s <;> rfl
 
 /-- `verifySharesBytes` returns exactly what `verifyShares` returns. -/
 theorem verifySharesBytes_eq (inputs : List (String × String)) :
     verifySharesBytes inputs = verifyShares inputs := by
   rw [verifySharesBytes, verifyShares, recoverSecretBytes_eq]
+  cases recoverSecret inputs with
+  | error e => rfl
+  | ok secret =>
+    show Except.ok (verifyReportBytes inputs secret.toByteArray.size) = Except.ok _
+    rw [List.size_toByteArray, verifyReportBytes_eq]
 
 end QedShare.Cli
