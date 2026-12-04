@@ -786,7 +786,61 @@ def cases : List TestCase :=
       pipelineRoundTrip k n (randBytes (i.toUInt32 + 100) (i + 1)).1 (i.toUInt32 * 3 + 1)
         ((List.range n).take k)⟩)
 
+/-! ## Frozen `qs3` vectors
+
+The `qs3` format is frozen ([README: Format stability](https://github.com/KhaledSaeed18/qedshare#format-stability)):
+every later version must read these shares, and must write exactly these strings from these
+inputs. **Never change the strings below.** If one of these tests fails, the format changed: the
+change needs a new format tag, not new vectors. -/
+
+/-- The secret of the frozen vectors. -/
+def frozenSecret : List UInt8 := "qs3 is frozen".toUTF8.toList
+
+/-- The "random" bytes of the frozen vectors: byte `i` is `7i + 3 mod 256`. -/
+def frozenRandom : List UInt8 :=
+  (List.range (randomBytesNeeded 2 frozenSecret.length)).map fun i => (i * 7 + 3).toUInt8
+
+/-- The set id bytes of the frozen vectors. -/
+def frozenSetId : List UInt8 := [0x51, 0x45, 0x44, 0x33]
+
+/-- `split -k 2 -n 3` of `frozenSecret`, as hex shares. -/
+def frozenHex : List String := [
+    "qs3-51454433-02-01-2229524806055de2f9fde3c5c9ddcf3d4b4547457b4d5f4d3bc5c7c5cbfdcfddcbc547455b4d7f4d5b4547c5cb8d9f8dbbb597958bfd8f9d8bb5b7959b167737a789a1dae561dfaed96cba1d80-90907070709090b0b09090f0f0f09090-35f25473",
+    "qs3-51454433-02-02-d7c7f1f0b79fda757f50533e3b340be215002f36017c734a2dc3dcf5f2dfa0a99e8b849d8ab798e1e6d3cc5e59043b3245505f4651acc3fafd88979e990f782392a7c2a2943b9862049a51bd29-aeb578636a9a878c9df6eba0a9b25f44-d3f53fce",
+    "qs3-51454433-02-03-849d9098d8e9a7f1f4c2ca9e9c9abe5ed6cafeeede9a9ebed6c1d5e5e5c18585adb1c5d5c5e1c5858da1b5dede8aaeaee6faeefeee6a0e2e266a7e6e6ef17d2f81bde38abb0da5264fc808dd4e-4d5f899b959c8a9886d4c2909e8c1a08-73cfc67d"]
+
+/-- The same three shares, as word shares. -/
+def frozenWords : List String := [
+    "addict mechanic extra gravity cactus pledge master clean elite coral first shine panther vehicle blame desert song tumble spend model fish pluck large polar shift dilemma indicate wine worry tourist bench trim forget hip spy repair federal title comfort recycle misery tank grass climb save sick involve issue resource proud sheriff unveil kidney shadow manual frequent gift word rent sunny peace scare drastic asthma idea loyal category gesture animal embody sense bulk mountain magic device blind length",
+    "addict mechanic extra gravity cage cheap gallery wreck vague rude walk turtle vital civil wedding grief armor awful divorce fury gas sail snake east sense tray lake satisfy appear soon come neck melt rubber debris soap devote connect goat manual crane clever blind million bracket giggle typical rain nurse visit duck utility decrease fault appear family describe seek license cruise bridge network river pyramid gloom feel peanut bomb term into live curve gap carpet also near useless",
+    "addict mechanic extra gravity cage plug bar rare occur shrug hazard token equip grab kidney nation salad wall razor worry unknown essence kit suspect scrub quality just loan flame strategy shove rival shine athlete gesture brave brave urge kick fiction puzzle daughter roof worry trade alpha review snap lazy inflict rough where way ten mixed first asset circle negative mosquito miss poet cube van oppose provide cargo country hood genuine draw spice borrow elephant paper puppy parade"]
+
+/-- The frozen-format tests: what is written, and what is read back. -/
+def frozenCases : List TestCase :=
+  [ ⟨"frozen qs3: split writes exactly the frozen hex shares",
+      okEq (makeShares 2 3 frozenSecret frozenRandom frozenSetId .hex) frozenHex⟩,
+    ⟨"frozen qs3: split --words writes exactly the frozen word shares",
+      okEq (makeShares 2 3 frozenSecret frozenRandom frozenSetId .words) frozenWords⟩,
+    ⟨"frozen qs3: the executable's split path writes the same",
+      okEq (makeSharesBytes 2 3 frozenSecret
+        (ByteArray.mk frozenRandom.toArray) frozenSetId .hex) frozenHex⟩,
+    ⟨"frozen qs3: hex converts to the frozen words and back",
+      okEq (convertShares .words (frozenHex.map fun s => ("h", s))) frozenWords &&
+      okEq (convertShares .hex (frozenWords.map fun s => ("w", s))) frozenHex⟩ ] ++
+  ([(0, 1), (2, 0), (1, 2)].flatMap fun (i, j) =>
+    [ ⟨s!"frozen qs3: hex shares {i + 1} and {j + 1} give the secret",
+        okEq (recoverSecret [("a", frozenHex[i]!), ("b", frozenHex[j]!)]) frozenSecret⟩,
+      ⟨s!"frozen qs3: word shares {i + 1} and {j + 1} give the secret",
+        okEq (recoverSecret [("a", frozenWords[i]!), ("b", frozenWords[j]!)]) frozenSecret⟩,
+      ⟨s!"frozen qs3: hex share {i + 1} and word share {j + 1} give the secret",
+        okEq (recoverSecret [("a", frozenHex[i]!), ("b", frozenWords[j]!)]) frozenSecret⟩,
+      ⟨s!"frozen qs3: the executable's combine path reads shares {i + 1} and {j + 1}",
+        okEq (recoverSecretBytes [("a", frozenHex[i]!), ("b", frozenWords[j]!)])
+          (ByteArray.mk frozenSecret.toArray)⟩ ]) ++
+  [ ⟨"frozen qs3: all three shares give the secret",
+      okEq (recoverSecret (frozenHex.map fun s => ("s", s))) frozenSecret⟩ ]
+
 /-- Run all CLI tests and return the number of failures. -/
-def run : IO Nat := runTests "cli" cases
+def run : IO Nat := runTests "cli" (cases ++ frozenCases)
 
 end QedShare.Tests.Cli
