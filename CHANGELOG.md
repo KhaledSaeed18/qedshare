@@ -6,6 +6,8 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-04
+
 ### Changed
 - **`convert` no longer holds its output for shares in files.** It reads the files twice: once
   to check that every share converts, once to print each converted share as it is made. For 20
@@ -379,7 +381,8 @@ First release.
   `perfect_secrecy` and `perfect_secrecy_card` (perfect secrecy), rejection of bad input, and the
   share encoding round trip. Axiom audit in CI.
 
-[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.11.0...v0.12.0
