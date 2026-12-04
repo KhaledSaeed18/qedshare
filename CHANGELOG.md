@@ -6,6 +6,8 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-04
+
 ### Added
 - `Cli.recoverSecretBytes_eq`: the memory-light `combine` path below returns exactly what the
   proven `recoverSecret` returns, for every input (the same secret, or the same error).
@@ -243,7 +245,8 @@ First release.
   `perfect_secrecy` and `perfect_secrecy_card` (perfect secrecy), rejection of bad input, and the
   share encoding round trip. Axiom audit in CI.
 
-[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.6.0...v0.7.0
