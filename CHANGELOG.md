@@ -6,6 +6,16 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-05
+
+Documentation and audit only: no change to the tool, the format or the proofs.
+
+### Changed
+- README: the format stability promise starts with v0.18.0, the first release with the frozen
+  vectors (it said v0.17.0). "Highlights" names the frozen format and the release binaries;
+  "Building" describes the release workflow. The API docs home page links to the promise.
+- Axiom audit: `Poly.interpolateAt_of_degree_lt`, named in README row 20, has its own line.
+
 ## [0.18.0] - 2026-12-04
 
 ### Added
@@ -425,7 +435,8 @@ First release.
   `perfect_secrecy` and `perfect_secrecy_card` (perfect secrecy), rejection of bad input, and the
   share encoding round trip. Axiom audit in CI.
 
-[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.18.1...HEAD
+[0.18.1]: https://github.com/KhaledSaeed18/qedshare/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.15.0...v0.16.0
