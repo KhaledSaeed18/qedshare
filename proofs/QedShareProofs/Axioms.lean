@@ -164,5 +164,6 @@ theorems about the readable definitions hold for the compiled code only because 
 #audit_axioms QedShare.Cli.oddOneOutPacked_eq
 #audit_axioms QedShare.Cli.recoverSecretBytes_eq
 #audit_axioms QedShare.Cli.verifySharesBytes_eq
+#audit_axioms QedShare.Cli.verifyPacked_decodeAll
 #audit_axioms QedShare.Cli.describeSharesBytes_eq
 #audit_axioms QedShare.Cli.convertSharesBytes_eq

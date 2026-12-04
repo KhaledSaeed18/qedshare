@@ -91,13 +91,16 @@ partial def readUpTo (stream : IO.FS.Stream) (limit : Nat) : IO ByteArray := do
     if chunk.isEmpty then return acc else loop (acc ++ chunk)
   loop .empty
 
-/-- Read all of stdin as bytes. -/
+/-- Read all of stdin as bytes. The chunks are joined once at the end, into an array of exactly
+the right size (growing one array as it is read would briefly hold up to three times the
+input). -/
 partial def readStdinBytes : IO ByteArray := do
   let stdin ← IO.getStdin
-  let rec loop (acc : ByteArray) : IO ByteArray := do
+  let rec loop (chunks : Array ByteArray) (total : Nat) : IO (Array ByteArray × Nat) := do
     let chunk ← stdin.read 65536
-    if chunk.isEmpty then return acc else loop (acc ++ chunk)
-  loop .empty
+    if chunk.isEmpty then return (chunks, total) else loop (chunks.push chunk) (total + chunk.size)
+  let (chunks, total) ← loop #[] 0
+  return chunks.foldl (· ++ ·) (ByteArray.emptyWithCapacity total)
 
 /-- Run `act`; if it fails, say which file it was working on. (Some OS errors, such as "is a
 directory", do not name the file.) -/
@@ -171,28 +174,37 @@ def runSplit (k n : Nat) (input : Option String) (outDir : Option String) (form 
         throw e
       IO.eprintln s!"wrote {shares.length} shares to {dir}"
 
-/-- Read labelled share strings: from the files (one share each, or one per line), or one per
-non-blank line of stdin. -/
-def readShares (files : List String) : IO (List (String × String)) :=
+/-- Read the shares from the files (one share each, or one per line), or one per non-blank line
+of stdin, and read each of them with `read` (given its label and its text). Each file is cut
+into shares (`fileShares`) and read before the next one is opened, so only what `read` returns
+is kept, not the text. The result is `read` applied to every labelled share string, in order:
+what the `…Bytes` functions of `FastCombine` and `FastInfo` take apart the same way. -/
+def readSharesWith {α : Type} (files : List String) (read : String → String → α) :
+    IO (List (String × α)) :=
   if files.isEmpty then do
     let some text := String.fromUTF8? (← readStdinBytes)
       | throw (IO.userError "stdin is not text: give the shares as lines of text, one per line")
-    pure (stdinShares text)
+    pure ((stdinShares text).map fun x => (x.1, read x.1 x.2))
   else do
     let perFile ← files.mapM fun f => do
       let bytes ← withFile "read" f (IO.FS.readBinFile (System.FilePath.mk f))
       let some text := String.fromUTF8? bytes
         | throw (IO.userError s!"{f} is not a text file, so it does not hold a share")
-      pure (fileShares f text)
+      pure ((fileShares f text).map fun x => (x.1, read x.1 x.2))
     pure perFile.flatten
+
+/-- Read labelled share strings: from the files (one share each, or one per line), or one per
+non-blank line of stdin. -/
+def readShares (files : List String) : IO (List (String × String)) :=
+  readSharesWith files fun _ s => s
 
 /-- Run `combine`. -/
 def runCombine (files : List String) (out : Option String) : IO Unit := do
   -- Before reading anything: an output file that exists is a mistake in the command.
   if let some path := out then refuseExisting (System.FilePath.mk path)
-  -- `recoverSecretBytes` is `recoverSecret` (`recoverSecretBytes_eq`), computed on byte arrays
-  -- instead of lists.
-  match recoverSecretBytes (← readShares files) with
+  -- `recoverPacked` on the shares read by `decodePacked` is `recoverSecretBytes`, which is
+  -- `recoverSecret` (`recoverSecretBytes_eq`), computed on byte arrays instead of lists.
+  match recoverPacked (← readSharesWith files decodePacked) with
   | .error msg => throw (IO.userError msg)
   | .ok bytes =>
     match out with
@@ -219,16 +231,18 @@ def runConvert (form : ShareForm) (files : List String) : IO Unit := do
 
 /-- Run `verify`. -/
 def runVerify (files : List String) : IO Unit := do
-  -- `verifySharesBytes` is `verifyShares` (`verifySharesBytes_eq`).
-  match verifySharesBytes (← readShares files) with
+  -- `verifyPacked` on the shares read by `decodePacked` is `verifyShares`
+  -- (`verifyPacked_decodeAll`).
+  match verifyPacked (← readSharesWith files decodePacked) with
   | .error msg => throw (IO.userError msg)
   | .ok msg => IO.println msg
 
 /-- Run `info`. Every share is described, also when some cannot be read; that case is still an
 error (exit code 1). -/
 def runInfo (files : List String) : IO Unit := do
-  -- `describeSharesBytes` is `describeShares` (`describeSharesBytes_eq`).
-  match describeSharesBytes (← readShares files) with
+  -- `describeDecoded` on the shares read by `infoOfText` is `describeSharesBytes`, which is
+  -- `describeShares` (`describeSharesBytes_eq`).
+  match describeDecoded (← readSharesWith files infoOfText) with
   | .error msg => throw (IO.userError msg)
   | .ok (lines, allRead) =>
     for l in lines do IO.println l

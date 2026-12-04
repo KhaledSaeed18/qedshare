@@ -17,6 +17,10 @@ secret is returned as a byte array. Nothing as long as the secret is ever a list
 `recoverSecretBytes_eq` proves that it returns exactly what `recoverSecret` returns, for every
 input: the same secret (as a byte array), or the same error. So everything proven about
 `recoverSecret` holds for what the executable runs.
+
+`recoverSecretBytes` is `recoverPacked` on the shares read by `decodePacked`. The executable
+calls `recoverPacked` on shares it has read that way file by file, so the text of a share is
+released as soon as it is read, before the next file is opened.
 -/
 
 namespace QedShare.Cli
@@ -39,11 +43,13 @@ def oddOneOutPacked (k : Nat) (fmt : Fmt) (labelled : List (String × PackedReco
     | [i] => labelled[i]?.map (·.1)
     | _ => none
 
-/-- Rebuild the secret from labelled share strings, on byte arrays throughout.
-Returns exactly what `recoverSecret` returns, as a byte array (`recoverSecretBytes_eq`). -/
-def recoverSecretBytes (inputs : List (String × String)) : Except String ByteArray := do
-  if inputs.isEmpty then throw "no shares given"
-  let labelled ← inputs.mapM fun (label, s) => do pure (label, ← decodePacked label s)
+/-- Rebuild the secret from labelled shares that were already read (each a packed record, or the
+error from reading it), on byte arrays throughout. The first share that could not be read is
+the error. -/
+def recoverPacked (decoded : List (String × Except String PackedRecord)) :
+    Except String ByteArray := do
+  if decoded.isEmpty then throw "no shares given"
+  let labelled ← decoded.mapM fun (label, d) => do pure (label, ← d)
   let packed := labelled.map (·.2)
   let first := packed.head!
   if !packed.all (·.setId == first.setId) then
@@ -71,6 +77,26 @@ def recoverSecretBytes (inputs : List (String × String)) : Except String ByteAr
       | .v1 => throw "integrity check failed: the shares do not fit together (wrong or damaged share?)"
       | _ => throw "integrity check failed: the shares do not fit together \
           (a wrong, damaged or forged share?)"
+
+/-- Read labelled share strings into packed records (`decodePacked`). -/
+def decodeAll (inputs : List (String × String)) : List (String × Except String PackedRecord) :=
+  inputs.map fun x => (x.1, decodePacked x.1 x.2)
+
+/-- Rebuild the secret from labelled share strings, on byte arrays throughout.
+Returns exactly what `recoverSecret` returns, as a byte array (`recoverSecretBytes_eq`). -/
+def recoverSecretBytes (inputs : List (String × String)) : Except String ByteArray :=
+  recoverPacked (decodeAll inputs)
+
+/-- `verifyShares` on shares that were already read (`verifyPacked_decodeAll`). -/
+def verifyPacked (decoded : List (String × Except String PackedRecord)) : Except String String := do
+  let secret ← recoverPacked decoded
+  let weak : Bool := match decoded with
+    | (_, d) :: _ =>
+      match d with
+      | .ok p => p.fmt == .v1 && decoded.length ≤ p.k.toNat
+      | .error _ => false
+    | [] => false
+  pure (verifyMessage decoded.length secret.size weak)
 
 /-- `verifyReport`, reading the first share with `decodePacked` (`verifyReportBytes_eq`). -/
 def verifyReportBytes (inputs : List (String × String)) (secretLen : Nat) : String :=
@@ -143,12 +169,25 @@ theorem oddOneOutPacked_eq (k : Nat) (fmt : Fmt) (labelled : List (String × Sha
     Function.comp_def]
   rfl
 
+/-- Reading the shares first and then taking the first error is reading them one by one. -/
+theorem mapM_decodeAll (inputs : List (String × String)) :
+    (decodeAll inputs).mapM (fun (x : String × Except String PackedRecord) => match x with
+        | (label, d) => do pure (label, ← d))
+      = inputs.mapM (fun (x : String × String) => match x with
+        | (label, s) => do pure (label, ← decodePacked label s)) := by
+  induction inputs with
+  | nil => rfl
+  | cons a l ih =>
+    rw [decodeAll] at ih ⊢
+    rw [List.map_cons, List.mapM_cons, List.mapM_cons, ih]
+
 /-- **The memory-light path computes exactly `recoverSecret`.** For every input,
 `recoverSecretBytes` returns what `recoverSecret` returns: the same secret, as a byte array, or
 the same error. -/
 theorem recoverSecretBytes_eq (inputs : List (String × String)) :
     recoverSecretBytes inputs = (recoverSecret inputs).map List.toByteArray := by
-  unfold recoverSecretBytes recoverSecret
+  unfold recoverSecretBytes recoverPacked recoverSecret
+  rw [mapM_decodeAll, show (decodeAll inputs).isEmpty = inputs.isEmpty by simp [decodeAll]]
   have hthrow : ∀ {β : Type} (m : String) (f : Unit → Except String β),
       ((throw m : Except String Unit) >>= f) = .error m := fun _ _ => rfl
   have hb : ∀ {β γ : Type} (a : β) (f : β → Except String γ),
@@ -231,5 +270,21 @@ theorem verifySharesBytes_eq (inputs : List (String × String)) :
   | ok secret =>
     show Except.ok (verifyReportBytes inputs secret.toByteArray.size) = Except.ok _
     rw [List.size_toByteArray, verifyReportBytes_eq]
+
+/-- **`verifyPacked` on the shares as read is `verifyShares`.** -/
+theorem verifyPacked_decodeAll (inputs : List (String × String)) :
+    verifyPacked (decodeAll inputs) = verifyShares inputs := by
+  rw [← verifySharesBytes_eq, verifySharesBytes]
+  unfold verifyPacked
+  show (recoverSecretBytes inputs >>= _) = _
+  cases recoverSecretBytes inputs with
+  | error e => rfl
+  | ok secret =>
+    cases inputs with
+    | nil => rfl
+    | cons a rest =>
+      obtain ⟨label, s⟩ := a
+      simp only [bind, Except.bind, pure, Except.pure, verifyReportBytes, decodeAll,
+        List.map_cons, List.length_cons, List.length_map]
 
 end QedShare.Cli

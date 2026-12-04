@@ -82,7 +82,8 @@ def fastAgrees (k n : Nat) (secret : List UInt8) (seed : UInt32) (form : ShareFo
   | .error a, .error b => !wantOk && a == b
   | _, _ => false
 
-/-- Run `recoverSecretBytes` and `verifySharesBytes` (what the executable calls) and
+/-- Run `recoverSecretBytes`, `verifySharesBytes` and `verifyPacked` (what the executable calls:
+`recoverSecretBytes` is `recoverPacked` on the shares as `decodePacked` reads them) and
 `recoverSecret` and `verifyShares` (what the theorems are about) on the same share strings.
 `true` if each pair gives the same result, and that result is a success exactly when `wantOk`.
 (`recoverSecretBytes_eq` proves they always agree; this checks the compiled code.) -/
@@ -92,6 +93,10 @@ def fastCombineAgrees (inputs : List (String × String)) (wantOk : Bool := true)
     | .error a, .error b => !wantOk && a == b
     | _, _ => false) &&
   (match verifySharesBytes inputs, verifyShares inputs with
+    | .ok a, .ok b => wantOk && a == b
+    | .error a, .error b => !wantOk && a == b
+    | _, _ => false) &&
+  (match verifyPacked (decodeAll inputs), verifyShares inputs with
     | .ok a, .ok b => wantOk && a == b
     | .error a, .error b => !wantOk && a == b
     | _, _ => false)

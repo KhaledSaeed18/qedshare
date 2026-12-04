@@ -19,13 +19,22 @@ open QedShare Shamir Encoding
 /-- What `info` reads from a packed record (`infoOf`, without the payload list). -/
 def infoPacked (p : PackedRecord) : ShareInfo := ⟨p.fmt, p.k, p.x, p.setId, p.payload.size⟩
 
+/-- What `info` needs from one share: whether it is in the hex form, and what was read from it
+(or the error). The payload is not kept. -/
+def infoOfText (label s : String) : Bool × Except String ShareInfo :=
+  let d := decodePackedForm label s
+  (d.1, d.2.map infoPacked)
+
+/-- `describeShares` on shares that were already read with `infoOfText`. -/
+def describeDecoded (decoded : List (String × Bool × Except String ShareInfo)) :
+    Except String (List String × Bool) := do
+  if decoded.isEmpty then throw "no shares given"
+  pure (describeInfos decoded)
+
 /-- `describeShares`, reading the shares into byte arrays (`describeSharesBytes_eq`). -/
 def describeSharesBytes (inputs : List (String × String)) :
-    Except String (List String × Bool) := do
-  if inputs.isEmpty then throw "no shares given"
-  pure (describeInfos (inputs.map fun (label, s) =>
-    let d := decodePackedForm label s
-    (label, d.1, d.2.map infoPacked)))
+    Except String (List String × Bool) :=
+  describeDecoded (inputs.map fun x => (x.1, infoOfText x.1 x.2))
 
 /-- `convertShares` on byte arrays: the UTF-8 bytes of each share in the given form
 (`convertSharesBytes_eq`). -/
@@ -59,21 +68,18 @@ share strings, `info` on byte arrays returns the same lines and the same flag, o
 error. -/
 theorem describeSharesBytes_eq (inputs : List (String × String)) :
     describeSharesBytes inputs = describeShares inputs := by
-  have h : (inputs.map fun (x : String × String) =>
-        ((x.1, (decodePackedForm x.1 x.2).1, (decodePackedForm x.1 x.2).2.map infoPacked) :
-          String × Bool × Except String ShareInfo))
+  have h : (inputs.map fun (x : String × String) => (x.1, infoOfText x.1 x.2))
       = inputs.map fun (x : String × String) =>
         (x.1, looksHex (trimWs x.2), (decodeShare x.1 x.2).map infoOf) := by
     apply List.map_congr_left
     intro ⟨label, s⟩ _
-    simp only [decodePackedForm_eq]
+    simp only [infoOfText, decodePackedForm_eq]
     cases decodeShare label s with
     | error e => rfl
     | ok r => simp [Except.map, infoPacked_packRecord]
-  unfold describeSharesBytes describeShares
-  exact congrArg (fun d => (do
-    if inputs.isEmpty then throw "no shares given"
-    pure (describeInfos d) : Except String (List String × Bool))) h
+  unfold describeSharesBytes describeDecoded describeShares
+  rw [h]
+  simp only [List.isEmpty_map]
 
 /-- The UTF-8 bytes of a hex share, written from the packed record. -/
 theorem encodePacked_packRecord (r : ShareRecord) :
