@@ -6,6 +6,8 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-04
+
 ### Added
 - `Cli.decodeAscii_eq`: a reader for any ASCII share text that works on the bytes returns
   exactly what `decodeShare` returns (the record, or the same error), and `looksHex`'s answer.
@@ -328,7 +330,8 @@ First release.
   `perfect_secrecy` and `perfect_secrecy_card` (perfect secrecy), rejection of bad input, and the
   share encoding round trip. Axiom audit in CI.
 
-[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.9.0...v0.10.0
