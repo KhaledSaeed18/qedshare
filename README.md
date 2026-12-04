@@ -188,7 +188,7 @@ writing a set of shares fails halfway, the files already written are removed.
 |-------|-------|
 | Threshold and share count | `2 ≤ k ≤ n ≤ 255` |
 | Secret size | up to **1 MiB** (a 1 MiB split, or combine from `k` shares, takes well under a second for small `k`; each extra share adds about a third of a second) |
-| Memory for a 1 MiB secret | `split`: about 200 MB, plus 2 MB per share written (300 MB for `k = 20`, `n = 30`). `combine` and `verify`: about 22 MB, plus 1 to 1.5 MB per share given (24 MB for 2 shares, 54 MB for 20, 55 MB for 30), the same for separate files, one file with a share per line, and stdin. `info`: 24 MB for 30 shares. `convert`: about 3.5 MB per share (it holds its output until every share is read). A damaged, cut-short or upper-case share is read from its bytes like a good one (under 20 MB). Small secrets (keys, passwords) need a few MB |
+| Memory for a 1 MiB secret | `split`: about 200 MB, plus 2 MB per share written (300 MB for `k = 20`, `n = 30`). `combine` and `verify`: about 20 MB, plus 1 MB per share given (23 MB for 2 shares, 40 MB for 20, 51 MB for 30; 51 MB for 20 shares in one file or on stdin). `info`: 15 MB for 30 shares. `convert`: about 10 MB, plus 2.3 MB per share (it holds its output, and nothing else, until every share is read, so that nothing is printed if one is refused). Text that is not a good share (damaged, cut short, upper case, several long fields, characters outside ASCII) is read from its bytes like a good one (under 30 MB). Small secrets (keys, passwords) need a few MB |
 | Secret size for word shares | up to **223 − 16k bytes** for threshold `k` (191 for `k = 2`, 175 for `k = 3`, 15 for `k = 13`); none for `k ≥ 14`, use hex. Old `qs2` word shares: 223, `qs1`: 251 |
 | Exit codes | `0` success · `1` error (unreadable input, rejected shares) · `2` bad usage (unknown command or option, an option given twice, `k` or `n` missing, not a number or out of range) |
 
@@ -342,7 +342,7 @@ shares this argument says nothing, and only the AMD tag (below) is left.
 
 **Not proven:** the IO part of the CLI (argument parsing, reading files and stdin, deciding
 which lines of a file are shares, writing stdout and files, the OS random bytes, naming the odd
-share out, `verify` and `info`), which is covered by 469 tests and an end-to-end run in CI; the pure steps between them, from secret and random bytes to share strings
+share out, `verify` and `info`), which is covered by 484 tests and an end-to-end run in CI; the pure steps between them, from secret and random bytes to share strings
 and back, are proven (rows 17 to 19); and timing side channels (the arithmetic is branch-free and
 table-free, but constant time is not proven).
 
@@ -599,11 +599,16 @@ flowchart LR
     returns the record if the checksum is the record's, and the checksum error otherwise.
   - `decodeAscii` reads any other ASCII text (a share that is cut short, has a character that
     is not a hex digit, or is in upper case; text that is no share at all). It follows the
-    proven reader step by step: trim, hex or words, length, cut at `-`, decode the fields. Only
-    the one long field is handled as bytes; the short fields around it go through the list
-    functions of the specification themselves, so the proof (`decodeAscii_eq`) is about one
-    loop that reads hex digits and a few facts about cutting lists. Text with a character
-    outside ASCII, or with two long fields, still goes to the proven reader itself.
+    proven reader step by step: trim, hex or words, length, count the `-`, cut at them, decode
+    the fields. Every field is hex-decoded from the bytes; a field other than the payload that
+    is too long to be valid is not decoded at all. The proof (`decodeAscii_eq`) is about one
+    loop that reads hex digits and a few facts about cutting lists.
+  - `decodeUtf8` reads text with characters outside ASCII. No share has one, so in hex text
+    each is replaced by `~` on the bytes and the result goes to `decodeAscii`: the proven
+    reader returns the same for both texts (`decodeChars_map`), because `~` is not a hex
+    digit, not `-`, not whitespace and not in a tag. Text that is not hex is too long for a
+    word share unless it is short once trimmed, and then the proven reader itself reads the
+    trimmed part (`decodeUtf8_eq`). So only short text ever becomes a list.
   - `combineBytes` interpolates into a byte array and compares byte arrays without stopping at
     the first difference; `untagBytes` checks the tag of every format on the array (for `qs3`
     and `qs2` the AMD tag, block by block).
@@ -617,9 +622,11 @@ flowchart LR
   The executable reads one file at a time and keeps only the share read from it, not its text.
   Stdin, and a large file with one hex share per line, are cut into lines as they are read, so
   the input is never held as a whole; shares are decoded from their bytes (`decodeBytes_eq`),
-  without building a string. How the input is cut into shares is part of the IO shell: it is
-  tested against the plain version (split the whole text at line feeds), for many ways of
-  cutting the input into chunks, not proven.
+  without building a string. The cutter is proven to return the numbered non-blank lines of
+  the whole text for any way the input arrives in chunks (`cutLines_eq`), and the ranges used
+  on a file held as a whole are proven to be cut at the same line feeds (`lineRanges_eq`). The
+  loop that reads the chunks, and the choice between "one share per file" and "one share per
+  line", are part of the IO shell and are tested.
 - **`GF256` is its own type** wrapping `UInt8`, so byte arithmetic (`+` mod 256) can never be used
   by mistake where field arithmetic (XOR) was meant.
 - **Mathlib only in `proofs/`.** Building or using the CLI never downloads Mathlib. `proofs/`
@@ -656,7 +663,7 @@ scripts/             forge-share.py, cancel-attack.py: the forged-share attacks 
 |---------|--------------|
 | `lake build --wfail` | Library and CLI; every warning (including `sorry`) is an error |
 | `lake exe qedshare --help` | Run the CLI |
-| `lake test` | 469 known-answer, round-trip, negative and forgery tests |
+| `lake test` | 484 known-answer, round-trip, negative and forgery tests |
 | `cd proofs && lake exe cache get && lake build --wfail` | Mathlib proofs and the axiom audit (slow the first time) |
 | `cd docbuild && lake build QedShare:docs QedShareCli:docs` | API docs into `docbuild/.lake/build/doc` |
 

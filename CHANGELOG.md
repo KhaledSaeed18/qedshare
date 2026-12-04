@@ -6,6 +6,32 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+### Added
+- `Cli.decodeUtf8_eq`: a reader for share text with characters outside ASCII that works on the
+  bytes returns exactly what `decodeShare` returns. In hex text each such character is replaced
+  by `~`, which `decodeShare` does not see (`Cli.decodeChars_map`).
+- `Cli.cutLines_eq`: the cutter that turns a stream of chunks into lines returns the numbered
+  non-blank lines of the whole text, wherever the chunks end. `Cli.lineRanges_eq`: the ranges
+  used on a file held as a whole are cut at the same line feeds.
+
+### Changed
+- **Every share text is read from its bytes.** Text with several long fields, or with a
+  character outside ASCII, went to the list-based reader (about 100 MB for 2 MB of text, up to
+  170 MB). It now takes 10 to 30 MB. `decodeAscii` counts the `-`, checks where they are, and
+  hex-decodes every field from the bytes.
+- The text of a hex share is made once, at its final size. `convert` of one share of a 1 MiB
+  secret went from 19 MB to 12 MB, of 20 shares from 71 MB to 56 MB; `combine` of 20 such
+  shares from 54 MB to 40 MB, `info` of 30 from 24 MB to 15 MB.
+
+### Known limits
+- `convert` holds its output until every share is read, so that nothing is printed if one of
+  them is refused: about 2.3 MB per share of a 1 MiB secret.
+- A large file that is not one share per line (lines that are not hex shares among them, or a
+  million blank lines) is held as a whole and cut with a list of its lines: 94 MB for a 38 MB
+  file.
+- The loop that reads the input in chunks, and the choice between one share per file and one
+  share per line, are tested, not proven.
+
 ## [0.13.0] - 2026-12-04
 
 ### Added
