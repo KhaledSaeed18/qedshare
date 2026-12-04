@@ -6,6 +6,8 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-04
+
 ### Added
 - `Cli.looksHexFast_eq`: the function that says from the bytes of a line whether it looks like
   a hex share returns what `looksHex` returns on the trimmed text. It replaces `looksHexBytes`,
@@ -402,7 +404,8 @@ First release.
   `perfect_secrecy` and `perfect_secrecy_card` (perfect secrecy), rejection of bad input, and the
   share encoding round trip. Axiom audit in CI.
 
-[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.12.0...v0.13.0
