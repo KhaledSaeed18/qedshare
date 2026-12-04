@@ -75,6 +75,19 @@ exact code the executable runs, not just tests.
 
 ## Quick start
 
+Download a binary (Linux x86_64 or aarch64, macOS on Apple Silicon) from the
+[latest release](https://github.com/KhaledSaeed18/qedshare/releases/latest), from v0.16.0 on:
+
+```sh
+# Pick your system: x86_64-linux, aarch64-linux or aarch64-macos.
+gh release download --repo KhaledSaeed18/qedshare --pattern '*aarch64-macos*'
+shasum -a 256 -c qedshare-*.tar.gz.sha256                 # the download is intact
+gh attestation verify qedshare-*.tar.gz --repo KhaledSaeed18/qedshare   # built by this repo's CI
+tar -xzf qedshare-*.tar.gz && ./qedshare-*/qedshare --version
+```
+
+Or build it from source:
+
 ```sh
 # 1. Install elan (the Lean version manager); the pinned toolchain is fetched automatically.
 curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
