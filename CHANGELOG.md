@@ -6,6 +6,8 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-04
+
 ### Added
 - `Shamir.combine_eraseIdx_ok_iff` and `Cli.oddOneOut_names_bad` (in `proofs/`, in the axiom
   audit): with exactly one bad share among `k + 2` or more shares of one split, leaving out one
@@ -414,7 +416,8 @@ First release.
   `perfect_secrecy` and `perfect_secrecy_card` (perfect secrecy), rejection of bad input, and the
   share encoding round trip. Axiom audit in CI.
 
-[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/KhaledSaeed18/qedshare/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/KhaledSaeed18/qedshare/compare/v0.13.0...v0.14.0
