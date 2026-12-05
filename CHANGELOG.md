@@ -6,6 +6,10 @@ All notable changes to qedshare. The format follows
 
 ## [Unreleased]
 
+### Changed
+- README, "Word shares": a note on splitting a wallet seed (split the phrase, rebuild it with
+  `combine`, enter it in the wallet), and how that differs from a SLIP-39 backup.
+
 ## [0.18.1] - 2026-12-05
 
 Documentation and audit only: no change to the tool, the format or the proofs.

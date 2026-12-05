@@ -262,6 +262,20 @@ flowchart LR
 > wallet from it). qedshare is not compatible with SLIP-39 either: SLIP-39 requires PBKDF2,
 > HMAC-SHA256 and its own checksum, which are out of scope here.
 
+> [!TIP]
+> **Splitting a wallet seed still works**, because qedshare splits any bytes. Put the seed
+> phrase in a file, split it, and store the shares:
+>
+> ```sh
+> qedshare split -k 2 -n 3 --words < seed.txt > shares.txt
+> ```
+>
+> To recover, run `qedshare combine` on any `k` shares and enter the phrase it prints into the
+> wallet. Two things differ from a wallet's own backup (SLIP-39): the shares only work with
+> qedshare, and `combine` shows the whole seed on the computer that runs it, so use a machine
+> you trust, ideally offline. qedshare is not audited yet; see the warning at the top before
+> using it for a real seed.
+
 ## Guarantees
 
 | # | Guarantee | Theorems | Status |
